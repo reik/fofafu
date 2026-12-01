@@ -7,7 +7,7 @@ import { ModerationMenu } from '@/features/moderation/components/ModerationMenu'
 interface MessageBubbleProps {
   message: MessageDTO;
   /** Spoken before a received message. Falls back to the message's own sender name. */
-  senderName?: string;
+  senderName?: string | undefined;
   /**
    * Show the time under the text. A conversation that groups messages under
    * its own time dividers passes false; the time then stays for screen

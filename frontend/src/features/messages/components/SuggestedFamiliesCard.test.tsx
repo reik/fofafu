@@ -170,10 +170,35 @@ describe('SuggestedFamiliesCard', () => {
     expect(row).toHaveTextContent('Recently updated their page');
   });
 
-  it('should_show_no_reason_for_an_unknown_reason', async () => {
-    const row = await reasonLineFor({ reason: 'mystery_rule' });
-    // The leading "N" is the avatar's aria-hidden initial.
-    expect(row).toHaveTextContent(/^N?Nguyen FamilyMessage$/);
+  // Deploy-order guard (dispatcher 2026-12-01): an older community function
+  // answers /suggested as /recent, with no `reason`. Those rows may be thread
+  // partners or blockers, so a row without a known reason is dropped.
+  it('should_drop_a_row_with_an_unknown_reason', async () => {
+    respondWith([
+      suggestion({ id: 'x', ownerId: 'ux', name: 'Mystery Family', reason: 'mystery_rule' }),
+      suggestion({ reason: 'recent' }),
+    ]);
+    renderCard();
+    const card = await screen.findByRole('complementary', { name: HEADING });
+    expect(within(card).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(card).queryByText('Mystery Family')).not.toBeInTheDocument();
+  });
+
+  it('should_drop_a_row_with_no_reason_key', async () => {
+    const { reason: _omit, ...withoutReason } = suggestion({ id: 'r', ownerId: 'ur', name: 'Recent Row Family' });
+    respondWith([withoutReason, suggestion({ reason: 'same_city' })]);
+    renderCard();
+    const card = await screen.findByRole('complementary', { name: HEADING });
+    expect(within(card).queryByText('Recent Row Family')).not.toBeInTheDocument();
+    expect(within(card).getByText('Nguyen Family')).toBeInTheDocument();
+  });
+
+  it('should_render_nothing_when_every_row_lacks_a_known_reason', async () => {
+    respondWith([suggestion({ reason: null }), suggestion({ id: 'y', ownerId: 'uy', reason: 'mystery_rule' })]);
+    const { container, queryClient } = await renderSettled();
+    expect(queryClient.getQueryState(communityKeys.suggested)?.status).toBe('success');
+    expect(screen.queryByText(HEADING)).not.toBeInTheDocument();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('should_name_the_weekday_for_an_open_slot_less_than_a_week_away', async () => {

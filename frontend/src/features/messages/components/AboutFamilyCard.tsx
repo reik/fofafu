@@ -19,12 +19,22 @@ const MAX_SLOTS = 3;
 const TEXT_LINK =
   'block min-h-6 rounded-sm text-sm font-semibold text-brand-primary-pressed underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-primary';
 
+/**
+ * `YYYY-MM-DDTHH:MM` with the hour zero-padded. `start_time` isn't validated
+ * on write, so "9:00" can arrive and would otherwise sort after "10:00"
+ * (same padding as `composeSlotStart` in supabase/functions/_shared/familyListing.ts).
+ */
+function slotStart({ date, startTime }: AvailabilitySlot): string {
+  const [hour = '0', minute = '0'] = startTime.split(':');
+  return `${date}T${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`;
+}
+
 /** Free slots that haven't started yet, soonest first. Start times are floating local. */
 function upcomingFreeSlots(slots: AvailabilitySlot[], now: Date): AvailabilitySlot[] {
   const nowMinute = toLocalNow(now).slice(0, 16);
   return slots
-    .filter((slot) => slot.status === 'free' && `${slot.date}T${slot.startTime}` >= nowMinute)
-    .sort((a, b) => `${a.date}T${a.startTime}`.localeCompare(`${b.date}T${b.startTime}`))
+    .filter((slot) => slot.status === 'free' && slotStart(slot) >= nowMinute)
+    .sort((a, b) => slotStart(a).localeCompare(slotStart(b)))
     .slice(0, MAX_SLOTS);
 }
 
@@ -37,7 +47,7 @@ function Identity({ name, avatarUrl, location }: { name: string; avatarUrl?: str
     <div className="mt-3 flex items-center gap-3">
       <Avatar avatarUrl={avatarUrl} name={name} className="h-12 w-12 text-xl" />
       <div className="min-w-0">
-        <p className="truncate text-base font-semibold">{name}</p>
+        <p className="line-clamp-2 break-words text-base font-semibold leading-snug">{name}</p>
         {location && <p className="text-xs text-ink-muted">{location}</p>}
       </div>
     </div>
@@ -101,7 +111,7 @@ function OpenSlots({ family }: { family: FamilyDTO }) {
             const time = formatTime(slot.startTime);
             return (
               <li key={slot.id} className="flex items-center justify-between gap-2 py-2">
-                <time dateTime={`${slot.date}T${slot.startTime}`} className="text-sm text-ink-lead">
+                <time dateTime={slotStart(slot)} className="text-sm text-ink-lead">
                   {formatShortDate(slot.date)} · {time}
                 </time>
                 <PlaydateBadge

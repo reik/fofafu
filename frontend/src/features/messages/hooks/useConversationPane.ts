@@ -113,6 +113,7 @@ export function useConversationPane({ partnerId, threads, focusOnChange }: UseCo
   const nameFromMessages = thread.data?.find((m) => !m.mine)?.fromName;
   const partnerName = formatAuthor(threadEntry?.partnerName ?? family.data?.name ?? nameFromMessages);
 
+  const partnerKnown = !!threadEntry || family.isSuccess || family.isError;
   const { status, announceSent } = useConversationStatus(partnerId, thread.data, partnerName);
   const centerRef = useFocusOnSelectionChange(partnerId, focusOnChange);
   const scrollRef = usePinnedToNewest(partnerId, thread.data?.length ?? 0);
@@ -123,7 +124,13 @@ export function useConversationPane({ partnerId, threads, focusOnChange }: UseCo
     thread,
     partnerName,
     /** Whether a name is known yet: the header shows bones until it is. */
-    partnerKnown: !!threadEntry || family.isSuccess || family.isError,
+    partnerKnown,
+    /**
+     * The name to speak in labels, or undefined while it's still unknown, so
+     * nothing says "A former member" before the family lookup has answered
+     * (a11y N-B1). A 404 or a null thread-list name settles it as the fallback.
+     */
+    knownName: partnerKnown ? partnerName : undefined,
     partnerLinked: !!(threadEntry?.partnerName ?? family.data),
     location: family.data ? familyLocation(family.data) : null,
     avatarUrl: family.data?.avatarUrl ?? null,

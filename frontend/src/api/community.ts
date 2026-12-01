@@ -57,21 +57,28 @@ export async function getRecentCommunity(limit?: number, now?: string): Promise<
 export const SUGGESTION_REASONS = ['same_city', 'same_state', 'open_slot', 'recent'] as const;
 export type SuggestionReason = (typeof SUGGESTION_REASONS)[number];
 
-/**
- * A `community/suggested` row: why the server picked this family. A reason
- * this build doesn't know yet reads as null, so the row still renders, just
- * without a reason line.
- */
-export const SuggestedFamilyDTO = ListedFamilyDTO.extend({
+/** A `community/suggested` row as sent; a missing or unknown `reason` reads as null. */
+const SuggestedFamilyRow = ListedFamilyDTO.extend({
   reason: z.enum(SUGGESTION_REASONS).nullish().catch(null),
 });
-export type SuggestedFamilyDTO = z.infer<typeof SuggestedFamilyDTO>;
 
-/** Ranked server-side (supabase/functions/community/suggested.ts); at most 3 rows. */
+/** A suggestion the client will show: always carries why the server picked it. */
+export type SuggestedFamilyDTO = ListedFamilyDTO & { reason: SuggestionReason };
+
+/**
+ * Ranked server-side (supabase/functions/community/suggested.ts); at most 3
+ * rows. Rows without a known `reason` are dropped: an older community
+ * function answers this path as `/recent`, whose rows carry no reason and
+ * skip the thread-partner and blocked-by exclusions. Dropping them makes the
+ * frontend safe to ship before that function is redeployed.
+ */
 export async function getSuggestedFamilies(now?: string): Promise<SuggestedFamilyDTO[]> {
   const qs = now !== undefined ? `?${new URLSearchParams({ now }).toString()}` : '';
   const data = await edgeRequest<unknown>(FN, `/suggested${qs}`);
-  return z.array(SuggestedFamilyDTO).parse(data);
+  return z
+    .array(SuggestedFamilyRow)
+    .parse(data)
+    .flatMap(({ reason, ...family }) => (reason ? [{ ...family, reason }] : []));
 }
 
 export const communityKeys = {

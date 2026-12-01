@@ -17,7 +17,7 @@ type Values = z.infer<typeof Schema>;
 interface MessageComposerProps {
   to: string;
   /** Names the field "Message to {recipientName}" so it's clear who a reply goes to. */
-  recipientName?: string;
+  recipientName?: string | undefined;
   /** Called after the server accepts the message. */
   onSent?: () => void;
 }

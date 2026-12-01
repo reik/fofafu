@@ -376,6 +376,39 @@ describe('MessagesPage at md and wider', () => {
     expect(conversationLinks().some((a) => a.hasAttribute('aria-current'))).toBe(false);
   });
 
+  // N-B1: until the partner's name is known, nothing says "A former member".
+  it('should_use_neutral_names_while_a_new_conversations_family_is_still_loading', async () => {
+    mockApi();
+    server.use(http.get(`${FUNCTIONS_BASE}/family/u9`, () => new Promise<never>(() => {})));
+    renderApp('/messages/u9');
+    await screen.findByRole('link', { name: /^Kuratars/ });
+    expect(screen.getByRole('region', { name: 'Conversation' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /former member/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /former member/i })).not.toBeInTheDocument();
+  });
+
+  it('should_fall_back_to_a_former_member_once_the_lookup_finds_no_family', async () => {
+    mockApi();
+    server.use(
+      http.get(`${FUNCTIONS_BASE}/family/u8`, () => HttpResponse.json({ error: 'Not found' }, { status: 404 })),
+    );
+    renderApp('/messages/u8');
+    expect(await screen.findByRole('region', { name: 'Conversation with A former member' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Message to A former member' })).toBeInTheDocument();
+  });
+
+  it('should_name_a_conversation_opened_from_a_suggestion_before_its_family_loads', async () => {
+    mockApi({ suggested: [family('u9', 'f-9', 'Nguyen Family', { reason: 'recent' })] });
+    server.use(http.get(`${FUNCTIONS_BASE}/family/u9`, () => new Promise<never>(() => {})));
+    const user = userEvent.setup();
+    renderApp('/messages');
+    await user.click(await screen.findByRole('link', { name: 'Message Nguyen Family' }));
+    const center = centerRegion('Conversation with Nguyen Family');
+    expect(document.activeElement).toBe(center);
+    expect(within(center).getByRole('textbox', { name: 'Message to Nguyen Family' })).toBeInTheDocument();
+  });
+
   it('should_announce_new_inbound_messages_in_the_open_thread_only', async () => {
     mockApi();
     const { queryClient, router } = renderApp('/messages/u1');

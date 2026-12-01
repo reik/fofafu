@@ -12,6 +12,7 @@ type Any = any;
 interface Resp {
   data: unknown;
   error: unknown;
+  count?: number | null;
 }
 
 interface Call {
@@ -95,8 +96,32 @@ interface Fixture {
   myBlocks?: string[];
   blockedBy?: string[];
   messages?: { sender_id: string; receiver_id: string }[];
+  // PostgREST's max_rows: a response silently stops after this many rows.
+  maxRows?: number;
+  // Answers every messages query with this instead (for broken-server cases).
+  messagesOverride?: Resp;
   slots?: { id: string; family_id: string; date: string; start_time: string }[];
   fail?: { pool?: boolean; messages?: boolean; blockedBy?: boolean };
+}
+
+// messages as PostgREST + RLS answer it: the caller's own rows, narrowed by
+// the `or` filter's owner list, cut off at max_rows without an error, with
+// the full match count only when `{ count: "exact" }` was asked for.
+function messagesResponder(f: Fixture, userId: string | null): Responder {
+  return (calls) => {
+    if (f.messagesOverride) return f.messagesOverride;
+    if (f.fail?.messages) return { data: null, error: { message: "boom" } };
+    const or = calls.find((c) => c.method === "or")?.args[0];
+    const owners = typeof or === "string" ? (/\.in\.\(([^)]*)\)/.exec(or)?.[1] ?? "").split(",") : null;
+    const matching = (f.messages ?? []).filter((m) =>
+      owners === null ||
+      (m.sender_id === userId && owners.includes(m.receiver_id)) ||
+      (m.receiver_id === userId && owners.includes(m.sender_id))
+    );
+    const options = calls.find((c) => c.method === "select")?.args[1] as { count?: string } | undefined;
+    const count = options?.count === "exact" ? matching.length : null;
+    return { data: matching.slice(0, f.maxRows ?? 1000), error: null, count };
+  };
 }
 
 function argOf(calls: Call[], method: string, column: string): unknown[] | undefined {
@@ -131,9 +156,7 @@ function setup(f: Fixture) {
   const supabase = makeFake(userId, {
     blocks: () => ({ data: (f.myBlocks ?? []).map((id) => ({ blocked_family_id: id })), error: null }),
     families: familiesResponder(f),
-    // RLS hands the caller every message they sent or received.
-    messages: () =>
-      f.fail?.messages ? { data: null, error: { message: "boom" } } : { data: f.messages ?? [], error: null },
+    messages: messagesResponder(f, userId),
     availability_slots: (calls) => {
       const scope = argOf(calls, "eq", "family_id")?.[1];
       return { data: (f.slots ?? []).filter((s) => s.family_id === scope), error: null };
@@ -409,6 +432,59 @@ Deno.test("suggested: returns 500 rather than risk suggesting an existing thread
 
 Deno.test("suggested: returns 500 rather than risk suggesting a blocker when that lookup fails", async () => {
   assertEquals((await suggest({ viewer: OAKLAND, pool: [fam(1, "", "")], fail: { blockedBy: true } })).res.status, 500);
+});
+
+Deno.test("suggested: a failed request answers with a generic error, not the database's message", async () => {
+  const { res } = await suggest({ viewer: null, fail: { pool: true } });
+  assertEquals(await res.json(), { error: "Could not load suggestions" });
+});
+
+// --- max_rows (code review MF-1) -------------------------------------------
+// PostgREST cuts every response off at max_rows (1000 on hosted Supabase)
+// without an error, so a partner whose messages fall past the cut must still
+// be found.
+
+function chatter(owner: string, n: number) {
+  return Array.from({ length: n }, () => ({ sender_id: ME, receiver_id: owner }));
+}
+
+Deno.test("suggested: still leaves out a thread partner whose messages lie past the row cap", async () => {
+  const messages = [...chatter(ownerId(1), 5), { sender_id: ownerId(2), receiver_id: ME }];
+  const pool = [fam(1, "", ""), fam(2, "", ""), fam(3, "", "")];
+  assertEquals(await ids({ viewer: null, pool, maxRows: 3, messages }), [familyId(3)]);
+});
+
+Deno.test("suggested: after a cut-off read, asks again only about owners not yet known to be partners", async () => {
+  const messages = [...chatter(ownerId(1), 5), { sender_id: ownerId(2), receiver_id: ME }];
+  const pool = [fam(1, "", ""), fam(2, "", ""), fam(3, "", "")];
+  const { supabase } = await suggest({ viewer: null, pool, maxRows: 3, messages });
+  const second = supabase.buildersByTable["messages"][1].calls.find((c: Call) => c.method === "or").args[0];
+  const owners = `${ownerId(2)},${ownerId(3)}`;
+  assertEquals(
+    second,
+    `and(sender_id.eq.${ME},receiver_id.in.(${owners})),and(receiver_id.eq.${ME},sender_id.in.(${owners}))`,
+  );
+});
+
+Deno.test("suggested: reads messages once when nothing was cut off", async () => {
+  const { supabase } = await suggest({ viewer: null, pool: [fam(1, "", "")], messages: chatter(ownerId(1), 2) });
+  assertEquals(supabase.buildersByTable["messages"].length, 1);
+});
+
+Deno.test("suggested: asks messages for an exact count", async () => {
+  const { supabase } = await suggest({ viewer: null, pool: [fam(1, "", "")] });
+  const select = supabase.buildersByTable["messages"][0].calls.find((c: Call) => c.method === "select");
+  assertEquals(select.args, ["sender_id, receiver_id", { count: "exact" }]);
+});
+
+Deno.test("suggested: returns 500 when messages comes back without a count", async () => {
+  const messagesOverride = { data: [], error: null, count: null };
+  assertEquals((await suggest({ viewer: null, pool: [fam(1, "", "")], messagesOverride })).res.status, 500);
+});
+
+Deno.test("suggested: returns 500 when a cut-off read turns up no new partner", async () => {
+  const messagesOverride = { data: [{ sender_id: ME, receiver_id: ownerId(9) }], error: null, count: 5 };
+  assertEquals((await suggest({ viewer: null, pool: [fam(1, "", "")], messagesOverride })).res.status, 500);
 });
 
 // --- /recent is untouched --------------------------------------------------

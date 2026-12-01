@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse, delay, type JsonBodyType } from 'msw';
 import { renderWithProviders } from '@/tests/render';
@@ -150,6 +150,41 @@ describe('AboutFamilyCard', () => {
       '/family/f-k?requestSlot=s3',
     ]);
     expect(requests[0]).toHaveAccessibleName(`Request a playdate with Kuratars on ${spoken(d1)} at 10am`);
+  });
+
+  // `start_time` isn't validated server-side, so "9:00" can arrive unpadded;
+  // as a plain string it sorts after "10:00".
+  it('should_order_an_unpadded_morning_slot_before_a_later_one_the_same_day', async () => {
+    const d1 = isoDay(1);
+    mock({ slots: [slot('ten', d1, '10:00'), slot('nine', d1, '9:00')] });
+    renderCard('Kuratars');
+    const requests = await screen.findAllByRole('link', { name: /^Request a playdate with Kuratars/ });
+    expect(requests.map((a) => a.getAttribute('href'))).toEqual([
+      '/family/f-k?requestSlot=nine',
+      '/family/f-k?requestSlot=ten',
+    ]);
+    expect(screen.getAllByRole('listitem')[0]?.querySelector('time')).toHaveAttribute('dateTime', `${d1}T09:00`);
+  });
+
+  it('should_not_offer_a_slot_that_already_started_today', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 1, 10, 30));
+    try {
+      mock({ slots: [slot('started', '2026-12-01', '9:00'), slot('later', '2026-12-01', '11:00')] });
+      renderCard('Kuratars');
+      const requests = await screen.findAllByRole('link', { name: /^Request a playdate with Kuratars/ });
+      expect(requests.map((a) => a.getAttribute('href'))).toEqual(['/family/f-k?requestSlot=later']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('should_wrap_a_long_family_name_instead_of_cutting_it_to_one_line', async () => {
+    mock({ familyBody: { ...family, name: 'The Okafor-Whitfield Family' } });
+    renderCard('The Okafor-Whitfield Family');
+    const name = await screen.findByText('The Okafor-Whitfield Family');
+    expect(name).not.toHaveClass('truncate');
+    expect(name).toHaveClass('line-clamp-2', 'break-words');
   });
 
   it('should_say_so_when_there_are_no_upcoming_free_slots', async () => {

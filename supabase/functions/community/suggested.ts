@@ -17,10 +17,11 @@
 // the exclusions.
 //
 // Bounded: the candidates are the SUGGESTION_POOL_SIZE most recently updated
-// non-excluded families, ranked in memory. Query count per request is fixed
-// (blocks, own family, blocked-by, pool, messages) plus one slot query per
-// surviving candidate, so at most 5 + SUGGESTION_POOL_SIZE however many
-// families exist. A family outside the pool is never suggested, even if it
+// non-excluded families, ranked in memory. Each request makes 4 fixed queries
+// (blocks, own family, blocked-by, pool), 1 to SUGGESTION_POOL_SIZE + 1
+// messages reads (see threadPartners; usually 1), and one slot query per
+// surviving candidate. That is bounded by the pool however many families or
+// messages exist. A family outside the pool is never suggested, even if it
 // shares the caller's city.
 import { json } from "../_shared/client.ts";
 import {
@@ -89,22 +90,43 @@ async function candidatePool(supabase: SupabaseClient, userId: string, excluded:
   return (data ?? []) as FamilyRow[];
 }
 
-// Owners among `ownerIds` who share any message with the caller. Asked only
-// about the pool's owners, so the filter string stays bounded by the pool.
-// Both ids are interpolated into PostgREST's .or() DSL, so the caller has
-// already narrowed `ownerIds` to UUIDs; `userId` comes from Supabase Auth.
-async function threadPartners(supabase: SupabaseClient, userId: string, ownerIds: string[]): Promise<Set<string>> {
-  if (ownerIds.length === 0) return new Set();
-  const owners = ownerIds.join(",");
-  const { data, error } = await supabase
+// One read of the caller's messages with any of `owners`, plus how many rows
+// matched in total. Both ids are interpolated into PostgREST's .or() DSL, so
+// the caller has already narrowed `owners` to UUIDs; `userId` comes from
+// Supabase Auth.
+async function messagesWith(supabase: SupabaseClient, userId: string, owners: string[]) {
+  const list = owners.join(",");
+  const { data, error, count } = await supabase
     .from("messages")
-    .select("sender_id, receiver_id")
-    .or(
-      `and(sender_id.eq.${userId},receiver_id.in.(${owners})),and(receiver_id.eq.${userId},sender_id.in.(${owners}))`,
-    );
+    .select("sender_id, receiver_id", { count: "exact" })
+    .or(`and(sender_id.eq.${userId},receiver_id.in.(${list})),and(receiver_id.eq.${userId},sender_id.in.(${list}))`);
   if (error) throw new Error(error.message);
+  if (typeof count !== "number") throw new Error("messages count missing");
+  return { rows: (data ?? []) as MessageEnds[], total: count };
+}
+
+// Owners among `ownerIds` who share any message with the caller.
+//
+// PostgREST stops every response at max_rows (1000 on hosted Supabase)
+// without an error, so one read can miss a partner whose messages fall past
+// the cut. The exact count shows when that happened; then the read is
+// repeated for the owners not yet known to be partners. A cut-off read is
+// full of rows with remaining owners, so it always finds at least one new
+// partner. That bounds the reads by the pool (at most ownerIds.length + 1),
+// whatever the message volume. A cut-off read that finds no one new means
+// the server isn't answering as expected, so it fails the request rather
+// than suggest a family the caller already talks to.
+async function threadPartners(supabase: SupabaseClient, userId: string, ownerIds: string[]): Promise<Set<string>> {
   const partners = new Set<string>();
-  for (const m of (data ?? []) as MessageEnds[]) partners.add(m.sender_id === userId ? m.receiver_id : m.sender_id);
+  let remaining = ownerIds;
+  while (remaining.length > 0) {
+    const { rows, total } = await messagesWith(supabase, userId, remaining);
+    for (const m of rows) partners.add(m.sender_id === userId ? m.receiver_id : m.sender_id);
+    if (rows.length >= total) return partners;
+    const unknown = remaining.filter((id) => !partners.has(id));
+    if (unknown.length === remaining.length) throw new Error("messages read was cut off with no progress");
+    remaining = unknown;
+  }
   return partners;
 }
 
@@ -161,6 +183,11 @@ export async function handleSuggested(
     const slots = await nextFreeSlotsByFamily(supabase, candidates.map((row) => row.id), url.searchParams.get("now"));
     return json(rank(viewer, candidates, slots).slice(0, limit));
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : "Query failed" }, 500);
+    // The detail stays server-side: it can include the service-role query's
+    // error text, which is no business of the caller's.
+    console.error(
+      JSON.stringify({ msg: "suggestions failed", message: e instanceof Error ? e.message.slice(0, 200) : "unknown" }),
+    );
+    return json({ error: "Could not load suggestions" }, 500);
   }
 }

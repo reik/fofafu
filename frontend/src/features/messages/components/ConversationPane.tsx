@@ -54,7 +54,7 @@ function EmptyCenter({ noThreads, frameClass, centerRef }: {
   );
 }
 
-function History({ messages, partnerName }: { messages: MessageDTO[]; partnerName: string }) {
+function History({ messages, partnerName }: { messages: MessageDTO[]; partnerName: string | undefined }) {
   return (
     <ol className="flex flex-col gap-3">
       {messages.map((m, i) => (
@@ -134,7 +134,7 @@ export function ConversationPane({ partnerId, threads, isDesktop }: Conversation
     return <EmptyCenter noThreads={threads.data?.length === 0} frameClass={frame} centerRef={pane.centerRef} />;
   }
 
-  const { thread, partnerName } = pane;
+  const { thread, partnerName, knownName } = pane;
   return (
     <>
       {!isDesktop && (
@@ -142,7 +142,7 @@ export function ConversationPane({ partnerId, threads, isDesktop }: Conversation
           ← All messages
         </Link>
       )}
-      <section ref={pane.centerRef} tabIndex={-1} aria-label={`Conversation with ${partnerName}`} className={frame}>
+      <section ref={pane.centerRef} tabIndex={-1} aria-label={knownName ? `Conversation with ${knownName}` : 'Conversation'} className={frame}>
         <PaneHeader partnerId={partnerId} pane={pane} />
         <div
           ref={pane.scrollRef}
@@ -157,7 +157,7 @@ export function ConversationPane({ partnerId, threads, isDesktop }: Conversation
           {thread.data?.length === 0 && (
             <p className="text-center text-sm italic text-ink-muted">No messages yet — say hi.</p>
           )}
-          {thread.data && thread.data.length > 0 && <History messages={thread.data} partnerName={partnerName} />}
+          {thread.data && thread.data.length > 0 && <History messages={thread.data} partnerName={knownName} />}
         </div>
         {pane.isBlocked && (
           <div className="bg-surface-warm px-4 pb-3">
@@ -165,7 +165,7 @@ export function ConversationPane({ partnerId, threads, isDesktop }: Conversation
           </div>
         )}
         <div className="border-t border-ink-muted/20 bg-surface-card px-4 py-3">
-          <MessageComposer key={partnerId} to={partnerId} recipientName={partnerName} onSent={pane.announceSent} />
+          <MessageComposer key={partnerId} to={partnerId} recipientName={knownName} onSent={pane.announceSent} />
         </div>
         <p role="status" className="sr-only">{pane.status}</p>
       </section>

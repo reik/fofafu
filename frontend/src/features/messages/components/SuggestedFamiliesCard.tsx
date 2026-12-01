@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { familyKeys, type FamilyDTO } from '@/api/family';
 import { communityKeys, getSuggestedFamilies, toLocalNow, type SuggestedFamilyDTO } from '@/api/community';
 import { Avatar } from '@/components/Avatar';
 import { formatTime } from '@/utils/datetime';
@@ -52,6 +53,23 @@ function reasonLine(family: SuggestedFamilyDTO, now: Date): ReasonLine | null {
 }
 
 /**
+ * Before opening a new conversation from a suggestion, seed the partner's
+ * `family/:id` cache entry from the row we already hold, so the pane and
+ * composer are named at once instead of after a round trip (a11y N-B1).
+ * Never overwrites data already fetched; the real request still refetches.
+ */
+function useSeedFamilyFromSuggestion() {
+  const qc = useQueryClient();
+  return (row: SuggestedFamilyDTO) => {
+    const { id, ownerId, name, bio, kidCount, avatarUrl, isOwner, updatedAt, city, state } = row;
+    qc.setQueryData<FamilyDTO>(
+      familyKeys.byId(ownerId),
+      (cached) => cached ?? { id, ownerId, name, bio, kidCount, avatarUrl, isOwner, updatedAt, city, state },
+    );
+  };
+}
+
+/**
  * "Families to say hi to". Renders only once the request has succeeded with
  * at least one family: nothing at all while loading, on error, or when no
  * family qualifies (user-approved rule, 2026-11-27).
@@ -62,6 +80,7 @@ export function SuggestedFamiliesCard() {
     queryKey: communityKeys.suggested,
     queryFn: () => getSuggestedFamilies(toLocalNow(new Date())),
   });
+  const seedFamily = useSeedFamilyFromSuggestion();
 
   if (!data || data.length === 0) return null;
   const now = new Date();
@@ -89,6 +108,7 @@ export function SuggestedFamiliesCard() {
                 )}
                 <Link
                   to={`/messages/${family.ownerId}`}
+                  onClick={() => seedFamily(family)}
                   aria-label={`Message ${family.name}`}
                   className="-ml-2 inline-flex min-h-11 items-center rounded-full px-2 text-sm font-semibold text-brand-primary-pressed underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-brand-primary"
                 >
