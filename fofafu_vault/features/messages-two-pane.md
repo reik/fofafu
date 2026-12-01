@@ -3,7 +3,7 @@ slug: messages-two-pane
 title: Messages Two Pane
 owner: engineering            # primary team: engineering | design | marketing
 collaborators: []             # additional teams; dispatcher infers if empty
-status: building              # drafting | speced | building | review | shipped | blocked | abandoned
+status: review                # drafting | speced | building | review | shipped | blocked | abandoned
 priority: P2                  # P0 | P1 | P2
 created: 2026-11-27
 target: null                  # YYYY-MM-DD or null
@@ -144,7 +144,7 @@ Targets the Supabase Edge Functions stack (`supabase/functions/`), not legacy `b
 | 5c | Exclude families with an existing thread | H + U | `community/suggested.test.ts` (backend); `features/messages/components/MessageComposer.test.tsx` (A) | Messages either direction drop the owner's family. The `.or()` filter covers only the caller + pool owners, both directions. 500 if messages fails. **(qa +)** After a successful send, `communityKeys.suggested` is invalidated, so the new partner drops off without a reload. A failed send leaves it alone. |
 | 6 | Rank: same city → same state → open slot → most recent | H | `community/suggested.test.ts` (backend) | Four-tier order with `reason`; case/whitespace-insensitive; city needs the state to match (Portland OR ≠ ME) and needs a state on both sides; no family / blank location never matches; open slot first within a tier; `updated_at` tiebreak; a slot already started by `now` doesn't count; pool = 50 newest; slot lookups only for survivors. |
 | 6′ | Client sends local `now` for slot ranking | U | `SuggestedFamiliesCard.test.tsx` (A) | **(qa +)** `now` query param matches `YYYY-MM-DDTHH:MM:SS` (floating, no `Z`). |
-| 7 | At most 3, one-line reason each, Message action | H + U | `community/suggested.test.ts` (backend); `SuggestedFamiliesCard.test.tsx` (A) | Server: default 3, clamp >3, fallback for 0/-1/abc/1.5. Client: slices 4 → 3 rows; one link per row named "Message {name}" → `/messages/{ownerId}`. Reason lines: "Also in {city}" (falls back to the state), "Also in {state}", "Recently updated their page", unknown reason → none, open slot <7 days → "Open {Sat} 10am" (aria-hidden) + sr twin, ≥7 days → "Open {Mon d}, …", past → none. **(qa +)** null start → none; the 6-day / 7-day boundary on both sides. |
+| 7 | At most 3, one-line reason each, Message action | H + U | `community/suggested.test.ts` (backend); `SuggestedFamiliesCard.test.tsx` (A) | Server: default 3, clamp >3, fallback for 0/-1/abc/1.5. Client: slices 4 → 3 rows; one link per row named "Message {name}" → `/messages/{ownerId}`. Reason lines: "Also in {city}" (falls back to the state), "Also in {state}", "Recently updated their page", unknown reason → none *(superseded 2026-12-01: unknown/missing reason now drops the row, see Frontend follow-up)*, open slot <7 days → "Open {Sat} 10am" (aria-hidden) + sr twin, ≥7 days → "Open {Mon d}, …", past → none. **(qa +)** null start → none; the 6-day / 7-day boundary on both sides. |
 | 8 | **Hide when empty: no heading, no card, no placeholder** | U + I | `SuggestedFamiliesCard.test.tsx` (A); `pages/Messages.test.tsx` (B) | Card: pending (`delay('infinite')`), 500 and `[]` each give no heading and an **empty container**. Page: `[]` with nothing selected → no `complementary` at all and no heading text. **(qa +)** Page: 500 with a thread open → About renders, "Families to say hi to" text absent. |
 | 9 | Below md unchanged (list page, then thread page; rails hidden) | I | `pages/Messages.test.tsx` (B); `tests/a11y.test.tsx` (B) | Visible h1 + subtitle, rows link to `/messages/:id`, "A former member" fallback, no region/aside on the list; thread page has "← All messages" and no nav/aside; list → thread focuses `#main`; blocked-partner tag/banner (moved from `MessageThread.test.tsx`); axe on both narrow pages. |
 
@@ -177,7 +177,7 @@ Targets the Supabase Edge Functions stack (`supabase/functions/`), not legacy `b
 I checked that each targeted test fails when its behaviour is broken: dropping the suggested invalidation, `< 7` → `<= 7`, removing the selected-row bar, and removing `scroll-my-20` each turned exactly its test red (4 failed / 86 passed), then the source was restored.
 
 **Not covered / known gaps**
-- **5c hole, from code-review's must-fix (11:24 log):** if the messages query is truncated by PostgREST `max_rows`, an existing thread partner can be suggested (fails open). No test covers this today, because the fake returns every row. The fix should land with a test whose fake messages responder returns only the first `max_rows` rows and puts the partner's message past that cap. The test asserts the partner is still excluded (or that the handler fails closed).
+- *(tech-lead, 2026-12-01: closed. MF-1 fixed in `suggested.ts#threadPartners` with the test below. See the `max_rows (code review MF-1)` block in `community/suggested.test.ts` and `### Backend`.)* **5c hole, from code-review's must-fix (11:24 log):** if the messages query is truncated by PostgREST `max_rows`, an existing thread partner can be suggested (fails open). No test covers this today, because the fake returns every row. The fix should land with a test whose fake messages responder returns only the first `max_rows` rows and puts the partner's message past that cap. The test asserts the partner is still excluded (or that the handler fails closed).
 - Req 17 (re-activating the selected row re-focuses the center) is not built. NON-BLOCKING.
 - Req 15(d) (`/messages/u1` → `/` focuses `#main`) is a pre-existing bug and needs its own feature.
 - Req 22's axe `scrollable-region-focusable` can't fire in jsdom (no layout). The `tabindex=0` attribute is asserted instead. Real-browser coverage belongs to E2E.
@@ -188,6 +188,7 @@ I checked that each targeted test fails when its behaviour is broken: dropping t
 **Sweep (2026-11-27)**
 - HEAD + gap tests: `npx vitest run` **503 passed / 54 files**. That includes an untracked `src/tests/zz-scratch-a11y-build.test.tsx` from a parallel specialist (10 tests); without it, 493 / 53. `npx tsc --noEmit` clean. `npm run build` clean. `deno test --allow-env` **205 passed, 0 failed**.
 - **PR A alone** (scratch worktree at `d0fa07f`, whose frontend is `origin/master` + exactly PR A's 11 files, plus the PR A gap tests): vitest **458 passed / 54 files**, tsc clean, build clean.
+- *(tech-lead re-run, 2026-12-01 at `7f60fe5`, after the MF-1 and follow-up fixes: vitest **500 passed / 53 files**, `tsc --noEmit` clean, `deno test --allow-env` **212 passed, 0 failed**.)*
 
 ### E2E coverage
 
@@ -251,6 +252,14 @@ Not E2E-covered, on purpose: the filter's results-count announcement, the status
 - **Repeated constants:** `BONE` (3 files), `TEXT_LINK` (2), `EYEBROW` and the rail-card classes. Extract shared skeleton and rail-card components instead of copying the strings.
 - **Screenshot in the wrong PR:** `docs/screenshots/messages-two-pane/after-mobile.png` is committed in PR A (`d0fa07f`), but it shows PR B's PaneHeader, location line and TimeDivider. With PR A alone, the mobile thread page still shows "Conversation / With {name}" and per-bubble times. Move it to PR B, or recapture PR A's mobile "after".
 - The live filter in `ConversationList` is a `useState` controlled input, not RHF. That's fine as an exception: it has no submit and no validation. Noted only so it isn't flagged later.
+
+**Resolution (tech-lead, 2026-12-01, verified at `7f60fe5`).** must_fix_count is now **0**.
+- **MF-1 fixed.** `threadPartners` (`suggested.ts:119-131`) reads with `{ count: "exact" }`. When `count > rows`, it re-reads only the owners not yet known to be partners. If the count is missing, or a cut-off read makes no progress, it throws and the request returns a 500, so it fails closed. That matches the reviewer's second suggested fix. The red-first tests are in the `max_rows (code review MF-1)` block of `suggested.test.ts`.
+- **Nice-to-haves also closed in this pass:**
+  - Generic 500 body ("Could not load suggestions").
+  - Deploy-order guard: rows with no reason or an unknown reason are dropped client-side.
+  - `AboutFamilyCard` zero-padded `slotStart()`.
+- **Still open:** the escalation above (kept as user-approved by the dispatcher) and the `after-mobile.png` PR placement. The remaining nice-to-haves become follow-ups.
 
 **Acceptance criteria spot-check**
 - [x] **Three-column grid at md and wider:** met, as amended by the 10:51 ruling. md is list + pane, and lg adds the 240px right track. Search's grid is copied, not shared.
@@ -532,6 +541,41 @@ Green text must therefore never sit on `surface.subtle`. That's why MessageActio
 - **N-8:** resolved. "joined YYYY" is omitted (dispatcher decision).
 - **Token-drift finding, pre-existing and not introduced here:** `PlaydateBadge` (and Home's inline copy) hardcode `text-[#8a5a12]`, a hex that isn't in the token table. It's reused unchanged here. Candidate for a future `color.brand.warm.ink` token via `/sanity-check design`.
 
+#### Design-lead sign-off (2026-12-01)
+
+*design-lead, added after the build. The text above is ui-designer's spec as written on 2026-11-27 and is left as is. Where it differs from what shipped, the rulings below and the dispatcher's 10:51 rulings win.*
+
+**Superseded parts of the spec above.** The left column is `<nav>`, not `<aside>` (a11y req 7). The right column is a plain `<div>` holding two `<aside>`s. The header ⋯ is not built (N-4 closed by ruling 1). The right column mounts at `lg`, not `md` (N-1 adopted). Input borders are `/70`, not `/30`. Row times are compact, not `formatTimestamp`. Suggestion names are plain text, not links. Rail names wrap with `line-clamp-2` instead of `truncate`.
+
+**Rulings.**
+- **V-1: accepted.** `text-brand-primary-pressed` is now an allowed use for green text links in [[standards/design-system]] (on `brand.primary.pressed`'s row). Re-computed ratios: 4.86:1 on card, **4.71:1** on `surface.warm` (the "about 4.57" above was an estimate; a11y-auditor's 4.71 is right), 4.14:1 on `surface.subtle` (fails). Checked against HEAD `7f60fe5`: none of the 6 green-text sites in `features/messages` or `pages/Messages.tsx` sits on a `bg-surface-subtle` fill. "Back home" (`Messages.tsx:43`) also moved from `text-brand-primary` (failed) to pressed, which is outside V-1's list but passes on `surface.warm`.
+- **Deviation 1 (compact row times): accepted.** It matches the mock ("Mon", "Oct 2"), and `<time dateTime>` keeps the exact value.
+- **Deviation 3 (selected-row bar in `brand.primary.pressed`): accepted.** It meets a11y req 4 (4.86:1 vs card, 4.14:1 vs fill, non-text). Recorded as a non-text allowed use in the canon.
+- **Deviation 4 (input borders `/70`, placeholders `ink-muted`): accepted.** a11y override, same as the shipped `SearchForm` and the [[features/search-browse-directory]] ruling.
+- **Deviation 2 (`[field-sizing:content]`, Chromium only): accepted** as progressive enhancement. Other browsers keep a usable field that scrolls. No JS resize.
+- **Deviation 7 (rail names wrap, Message under the suggestion text): accepted.** A readable name matters more than a one-line row. The cost, visible in `after.png`, is that list previews shrink to a few words ("let me know i…") because the time or badge now sits beside the preview. Accepted for now; noted as polish below.
+- **Deviation 5 (below md: sr-only h1 "Messages" + partner h2 on the thread page; "No messages yet." → "No conversations yet."): accepted.** The navigation model below md is unchanged, which is what the acceptance criterion protects. The mobile list page keeps its visible h1 and subtitle (`Messages.tsx:38-39`). The new empty string is ux-writer's own `messages.list.empty`.
+- **N-6: keep the 🗓 glyph** on the Request chip, consistent with Search.
+
+**Built vs approved mock** (`mock.png` vs `after.png` at 1280px and `after-mobile.png` at 390px). The layout, card recipe, eyebrows, green sent bubble, unread badge, selected row, About card and suggestions card all match the mock's structure and hierarchy. Weight, not size, carries the hierarchy, CTAs are pills, and there are no heavy shadows. Differences, all accepted:
+- by ruling: no header ⋯, no "joined 2026";
+- by a11y: darker input borders, a left bar on the selected row;
+- by Deviation 7: wrapped names;
+- `formatTime` gives "10am", not "10:00am" (as on Search);
+- the composer is `rounded-lg`, not a pill (Visual §3);
+- "+ New message" sits at the card's foot, not straight under the rows (per the anatomy);
+- the TimeDivider reads "11/26/2026 3:02am" where the mock has "Aug 18 · 11:02am" (Visual chose `formatTimestamp`; see follow-ups).
+
+Below md, `after-mobile.png` keeps the two-page model, with the restyled bubbles and composer, and the PaneHeader instead of "Conversation / With …". `after.png` was captured at `e7938ab`, before the 2026-12-01 fixes (N-B1, N-B4, the reason guard). None of them changes this capture's data visibly. N-B4 (`AboutFamilyCard.tsx:50`, `line-clamp-2`) and N-B1 (`ConversationPane.tsx:145`, "Conversation" until the name is known) were checked by reading the code at `7f60fe5`, not re-captured.
+
+**Follow-ups (listed, not fixed here; each needs a feature file):**
+- The shared `Avatar` initial shows "T" for every "The …" family (visible on every row in `after.png`).
+- `text-[#8a5a12]` hardcoded in `PlaydateBadge` and Home: candidate `color.brand.warm.ink` token.
+- N-B2: a repeated status message ("Message sent", "New message from …") isn't re-announced.
+- N-B3: `ModerationMenu` sets `aria-controls` while closed.
+- N-B6: "← All messages" and "Back home" fall back to the browser's default focus outline instead of the project ring.
+- Also observed (pre-existing, site-wide): JetBrains Mono is never loaded (no `@font-face` or font link in `frontend/`), so every `font-mono` label, including the TimeDivider, renders in the system monospace. A friendlier divider format like the mock's "Aug 18 · 11:02am" is low-priority polish, as is giving the list preview more room at 240px.
+
 ### Microcopy
 
 Voice: [[standards/design-system]] Voice & Tone. Rail headings are written in sentence case. The `uppercase tracking-wide` class does the capitalising, matching the existing rail headings ("Community", "Open for playdates this week"). `{…}` marks an interpolation. `…` is the single ellipsis character, matching the composer's "Write a message…". Strings marked *(reuse)* already ship and must stay byte-identical. Strings marked *(sr)* are visually hidden or are accessible names only.
@@ -562,6 +606,8 @@ Voice: [[standards/design-system]] Voice & Tone. Rail headings are written in se
 | messages.list.new | + New message | Links to `/search`, whose `h1` is "Find a family". **Confirmed: the label fits.** You start a message by choosing a family, and that is what the next page asks you to do. The "+" is a decorative glyph (`aria-hidden`), so the accessible name is "New message". Don't rename it to "Find a family": that is the job of the Discover nav item. |
 
 The selected row uses `aria-current="page"` and has no extra copy. Timestamps keep `formatTimestamp` with no change.
+
+*Design-lead, 2026-12-01: list row times shipped compact ("10:53am", "Thu", "Nov 18") per frontend Deviation 1, accepted. `formatTimestamp` still drives the pane's TimeDivider.*
 
 **Center: open conversation**
 
@@ -863,6 +909,8 @@ Checked against commits `d0fa07f` and `e7938ab` (frontend), the 10:51 dispatcher
 - **N-B4: long names cut off in the About card (for ui-designer).** The family name in About this family's Identity row still uses `truncate` (`AboutFamilyCard.tsx:40`) in the 240px column. The 11:17 rail-wrap follow-up gave the other two rails `line-clamp-2`; this one wasn't changed. The full name stays in the accessibility tree.
 - **N-B5: CI axe sweep doesn't cover md/lg (for qa-engineer).** `tests/a11y.test.tsx` renders `/messages` below md only, with no data. Add md and lg cases with threads, a selected thread, the About card with slots, and suggestions (mock `matchMedia` as `Messages.test.tsx` does). Otherwise the three-column page has no axe coverage in CI.
 - **N-B6: mobile links rely on the browser's default focus outline.** "← All messages" (`ConversationPane.tsx:141`) and "Back home" (`Messages.tsx:43`) have no `focus-visible` ring class, so they show the browser's default outline. That still passes 2.4.7, and both pass 2.5.8 through its spacing exception, but they don't match the project's focus ring.
+
+*Design-lead, 2026-12-01: N-B1 and N-B4 were fixed in the 2026-12-01 follow-up (checked in code at `7f60fe5`: `ConversationPane.tsx:145`, `AboutFamilyCard.tsx:50`). N-B5 is engineering's. Deviation 5 (req 10) is accepted. N-B2, N-B3 and N-B6 are listed as follow-ups in `### Visual` → Design-lead sign-off.*
 
 ## Marketing — Spec
 
