@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { communityKeys } from '@/api/community';
 import { renderWithProviders } from '@/tests/render';
 import { server, FUNCTIONS_BASE } from '@/tests/msw-server';
 import { MessageComposer } from './MessageComposer';
@@ -70,6 +72,43 @@ describe('MessageComposer', () => {
     await user.type(screen.getByRole('textbox'), 'hi');
     await user.click(screen.getByRole('button', { name: /send/i }));
     await vi.waitFor(() => expect(onSent).toHaveBeenCalledTimes(1));
+  });
+
+  it('should_refresh_families_to_say_hi_to_after_a_successful_send', async () => {
+    server.use(
+      http.post(`${FUNCTIONS_BASE}/message`, () =>
+        HttpResponse.json({
+          id: 'm3', from: 'me', fromName: 'Me', to: 'partner-id', toName: 'Partner', content: 'hi',
+          read: false, createdAt: '2026-05-17T10:00:00Z', mine: true,
+        }, { status: 201 })),
+    );
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(communityKeys.suggested, []);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MessageComposer to="partner-id" />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByRole('textbox'), 'hi');
+    await user.click(screen.getByRole('button', { name: /send/i }));
+    await vi.waitFor(() => expect(queryClient.getQueryState(communityKeys.suggested)?.isInvalidated).toBe(true));
+  });
+
+  it('should_leave_families_to_say_hi_to_alone_when_a_send_fails', async () => {
+    server.use(http.post(`${FUNCTIONS_BASE}/message`, () => HttpResponse.json({ error: 'nope' }, { status: 500 })));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(communityKeys.suggested, []);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MessageComposer to="partner-id" />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await user.type(screen.getByRole('textbox'), 'hi');
+    await user.click(screen.getByRole('button', { name: /send/i }));
+    await screen.findByRole('alert');
+    expect(queryClient.getQueryState(communityKeys.suggested)?.isInvalidated).toBe(false);
   });
 
   it('should_use_a_readable_placeholder_and_a_visible_field_border', () => {

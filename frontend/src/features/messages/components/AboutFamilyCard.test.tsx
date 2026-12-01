@@ -97,6 +97,30 @@ describe('AboutFamilyCard', () => {
     expect(screen.queryByText(/Oakland|CA/)).not.toBeInTheDocument();
   });
 
+  it('should_show_the_city_alone_without_a_stray_comma_when_the_state_is_blank', async () => {
+    mock({ familyBody: { ...family, city: 'Oakland', state: null } });
+    renderCard('Kuratars');
+    await screen.findByText('Kuratars');
+    expect(screen.getByText('Oakland').textContent).toBe('Oakland');
+  });
+
+  it('should_style_view_family_page_as_pressed_green_text_with_a_24px_target', async () => {
+    mock();
+    renderCard('Kuratars');
+    const link = await screen.findByRole('link', { name: 'View family page for Kuratars' });
+    expect(link).toHaveClass('text-brand-primary-pressed', 'min-h-6');
+    expect(link.className).not.toMatch(/(^|\s)(text-brand-primary|bg-surface-subtle|hover:bg-surface-subtle)(\s|$)/);
+  });
+
+  it('should_mark_each_open_slot_time_with_a_machine_readable_time', async () => {
+    const day = isoDay(1);
+    mock({ slots: [slot('s1', day, '10:00')] });
+    renderCard('Kuratars');
+    await screen.findByRole('link', { name: /^Request a playdate with Kuratars/ });
+    const item = screen.getByRole('listitem');
+    expect(item.querySelector('time')).toHaveAttribute('dateTime', `${day}T10:00`);
+  });
+
   it('should_say_so_when_the_family_has_no_bio', async () => {
     mock({ familyBody: { ...family, bio: '' } });
     renderCard('Kuratars');

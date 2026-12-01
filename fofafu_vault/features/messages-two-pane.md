@@ -114,13 +114,140 @@ Targets the Supabase Edge Functions stack (`supabase/functions/`), not legacy `b
 - Not checked in a real screen reader, or in Firefox or Safari.
 
 ### Test plan
-*(filled by qa-engineer)*
+
+*qa-engineer, 2026-11-27.* Every acceptance criterion maps to at least one test below. Rows marked **(qa +)** are gaps I filled. They extend existing test files only, so no PR's file count changes. Type: **U** = component/unit (Vitest + RTL + msw at the network boundary), **I** = page-level integration (real router + QueryClient, msw), **H** = handler test (Deno, fake Supabase client that answers like Postgres + RLS for the filters sent). Paths are under `frontend/src/` or `supabase/functions/`. E2E is in `### E2E coverage`.
+
+**Acceptance criteria → tests**
+
+| # | Criterion | Type | File (PR) | Assertion |
+|---|---|---|---|---|
+| 1 | md+ grid (`240px \| main \| 240px`; per the 10:51 ruling the right track is added at lg) | I | `pages/Messages.test.tsx` (B) | **(qa +)** `should_use_the_rail_main_rail_grid_with_a_scroll_margin_for_focusables`: the grid has the md/lg `grid-cols-[240px_…]` classes and `scroll-my-20`. Also `should_lay_out_conversations_then_the_conversation_then_the_family_card` (DOM order nav → region → aside) and `should_leave_out_the_right_column_between_md_and_lg`. |
+| 2 | Left column: avatar, name, preview, timestamp, unread, filter, "+ New message" | I | `pages/Messages.test.tsx` (B) | Unread read at the end of the link (`/^Kuratars.*3 unread$/`); compact `<time dateTime>` on a read row; long name wraps, preview truncates; filter by name with the debounced status ("1 conversation", no-match text); "New message" → `/search`; "No conversations yet." **(qa +)** filter placeholder and border classes; New message is `text-brand-primary-pressed min-h-6`. |
+| 3 | Center renders in place; selecting updates the URL; back/forward work; empty state with nothing selected | I | `pages/Messages.test.tsx` (B) | **(qa +)** `should_put_the_chosen_conversation_in_the_url`: click a row → `router.state.location.pathname === '/messages/u2'`. Back ×2 restores u1 and then "Pick a conversation" (focus tests). The filter text survives a selection. "Pick a conversation" / "Start your first conversation" + "Find a family". New thread from a family page: "No messages yet — say hi.", no row `aria-current`. |
+| 4 | Right column "About this family": avatar, name, location, bio, upcoming open slots with Request, "View family page" | U | `features/messages/components/AboutFamilyCard.test.tsx` (A) | Name, "Oakland, CA", bio; empty-bio line; ≤3 free upcoming slots soonest first, busy/past dropped, Request `href` + spoken name; no-slots and slot-error lines; View-family link name/href; blocked partner → no slots and **no availability fetch**; 404 and former-member copy; family error. **(qa +)** city-only shows "Oakland" with no stray comma; View-family link is pressed-green + `min-h-6` with no subtle fill; each slot time is a `<time dateTime>`. Page-level: About appears only with a selection. |
+| 5a | Exclude own family | H | `community/suggested.test.ts` (backend) | Own row dropped; pool query sends `neq user_id <caller>`. |
+| 5b | Exclude blocked families, both directions | H | `community/suggested.test.ts` (backend) | Caller-blocked row dropped; blocked-by row dropped; the blocked-by lookup filters on `blocked_family_id = <caller family>` only; no service client without a family row; 500 if that lookup fails (fails closed). |
+| 5c | Exclude families with an existing thread | H + U | `community/suggested.test.ts` (backend); `features/messages/components/MessageComposer.test.tsx` (A) | Messages either direction drop the owner's family. The `.or()` filter covers only the caller + pool owners, both directions. 500 if messages fails. **(qa +)** After a successful send, `communityKeys.suggested` is invalidated, so the new partner drops off without a reload. A failed send leaves it alone. |
+| 6 | Rank: same city → same state → open slot → most recent | H | `community/suggested.test.ts` (backend) | Four-tier order with `reason`; case/whitespace-insensitive; city needs the state to match (Portland OR ≠ ME) and needs a state on both sides; no family / blank location never matches; open slot first within a tier; `updated_at` tiebreak; a slot already started by `now` doesn't count; pool = 50 newest; slot lookups only for survivors. |
+| 6′ | Client sends local `now` for slot ranking | U | `SuggestedFamiliesCard.test.tsx` (A) | **(qa +)** `now` query param matches `YYYY-MM-DDTHH:MM:SS` (floating, no `Z`). |
+| 7 | At most 3, one-line reason each, Message action | H + U | `community/suggested.test.ts` (backend); `SuggestedFamiliesCard.test.tsx` (A) | Server: default 3, clamp >3, fallback for 0/-1/abc/1.5. Client: slices 4 → 3 rows; one link per row named "Message {name}" → `/messages/{ownerId}`. Reason lines: "Also in {city}" (falls back to the state), "Also in {state}", "Recently updated their page", unknown reason → none, open slot <7 days → "Open {Sat} 10am" (aria-hidden) + sr twin, ≥7 days → "Open {Mon d}, …", past → none. **(qa +)** null start → none; the 6-day / 7-day boundary on both sides. |
+| 8 | **Hide when empty: no heading, no card, no placeholder** | U + I | `SuggestedFamiliesCard.test.tsx` (A); `pages/Messages.test.tsx` (B) | Card: pending (`delay('infinite')`), 500 and `[]` each give no heading and an **empty container**. Page: `[]` with nothing selected → no `complementary` at all and no heading text. **(qa +)** Page: 500 with a thread open → About renders, "Families to say hi to" text absent. |
+| 9 | Below md unchanged (list page, then thread page; rails hidden) | I | `pages/Messages.test.tsx` (B); `tests/a11y.test.tsx` (B) | Visible h1 + subtitle, rows link to `/messages/:id`, "A former member" fallback, no region/aside on the list; thread page has "← All messages" and no nav/aside; list → thread focuses `#main`; blocked-partner tag/banner (moved from `MessageThread.test.tsx`); axe on both narrow pages. |
+
+**Accessibility requirements with tests** (BLOCKING ones in bold)
+
+| Req | Covered by |
+|---|---|
+| **1, 32** pressed-green text, 24px targets | (qa +) New message and View family link class checks; MessageAction `min-h-11` via the Visual class (not asserted; it's a static class) |
+| **2, 3** placeholder and border | `MessageComposer.test.tsx` (A); (qa +) filter input in `Messages.test.tsx` (B) |
+| **4** selected-row cue | (qa +) `should_mark_the_selected_row_with_a_leading_bar_as_well_as_a_fill` (B) |
+| **6, 7** headings, landmarks | one h1 (sr-only at md+); nav / region / complementary names (B); card asides (A) |
+| **8** not rendered while pending/empty/error | row 8 above |
+| **9** DOM order, no reversed flex | landmark `compareDocumentPosition` (B); (qa +) no `flex-*-reverse` / `order-*` class inside the center region (B) |
+| **11, 12, 13, 14** | aria-current one/none, unread at the end, searchbox + status, filter survives selection (B) |
+| **15, 16** focus | deep link keeps `body`; row click, still loading, back ×2, from a suggestion → named center region; below md → `#main` (B). 15(d) is not testable (pre-existing bug, see Frontend). |
+| **20, 21, 22** | spoken sender ("You:" / "{name}:"; fallbacks in `MessageBubble.test.tsx`, A); `<ol>`, 3 items, no `role=log` / `aria-live` up the tree; scroll region `tabindex=0` (B) |
+| 23, 24 | new inbound → "New message from Kuratars", silent on switch; "Message sent" (B) |
+| **25** composer label and error | "Message to {name}", "Message" fallback, `aria-invalid` + described by "Type a message." (A) |
+| **26, 27** | Request spoken name; "Message {name}" / "View family page for {name}" (A) |
+| **19** | (qa +) grid `scroll-my-20` (B); Send `focus-visible:ring-offset-2` (A) |
+| axe, md+ | (qa +) `should_have_no_axe_violations_with_all_three_columns_and_a_thread_of_only_my_messages` (B): lg viewport, three columns, both cards, a mine-only thread. I confirmed it fails when an alt-less `<img>` is injected into the suggestions card. |
+
+**Gap tests added: 18, all in existing files.**
+- PR A (+10):
+  - `SuggestedFamiliesCard.test.tsx` +5: null start, 6-day, 7-day, `now` param.
+  - `AboutFamilyCard.test.tsx` +3.
+  - `MessageComposer.test.tsx` +2: invalidate on success, not on failure.
+- PR B (+8): `Messages.test.tsx`.
+
+I checked that each targeted test fails when its behaviour is broken: dropping the suggested invalidation, `< 7` → `<= 7`, removing the selected-row bar, and removing `scroll-my-20` each turned exactly its test red (4 failed / 86 passed), then the source was restored.
+
+**Not covered / known gaps**
+- **5c hole, from code-review's must-fix (11:24 log):** if the messages query is truncated by PostgREST `max_rows`, an existing thread partner can be suggested (fails open). No test covers this today, because the fake returns every row. The fix should land with a test whose fake messages responder returns only the first `max_rows` rows and puts the partner's message past that cap. The test asserts the partner is still excluded (or that the handler fails closed).
+- Req 17 (re-activating the selected row re-focuses the center) is not built. NON-BLOCKING.
+- Req 15(d) (`/messages/u1` → `/` focuses `#main`) is a pre-existing bug and needs its own feature.
+- Req 22's axe `scrollable-region-focusable` can't fire in jsdom (no layout). The `tabindex=0` attribute is asserted instead. Real-browser coverage belongs to E2E.
+- Contrast is a manual check (axe `color-contrast` is off in jsdom).
+- Backend tests use a fake Supabase client, not a real Postgres, against the global "real DB at the boundary" rule. This is the repo-wide pattern for `supabase/functions`. RLS on `blocks` (the reason for the service-role lookup) is therefore not exercised. Recommend a local-Supabase integration lane under its own feature.
+- No coverage numbers: `@vitest/coverage-v8` isn't installed and there's no `lint` script / ESLint config in `frontend/`.
+
+**Sweep (2026-11-27)**
+- HEAD + gap tests: `npx vitest run` **503 passed / 54 files**. That includes an untracked `src/tests/zz-scratch-a11y-build.test.tsx` from a parallel specialist (10 tests); without it, 493 / 53. `npx tsc --noEmit` clean. `npm run build` clean. `deno test --allow-env` **205 passed, 0 failed**.
+- **PR A alone** (scratch worktree at `d0fa07f`, whose frontend is `origin/master` + exactly PR A's 11 files, plus the PR A gap tests): vitest **458 passed / 54 files**, tsc clean, build clean.
 
 ### E2E coverage
-*(filled by e2e-test-writer; "No E2E coverage" if the feature is backend-only)*
+
+*e2e-test-writer, 2026-11-27.* The old single-column `frontend/e2e/messages-pages.spec.ts` is rewritten, not extended. It expected "No messages yet.", an h1 "Conversation" and the exact "Message" label, and it used seeded data. The new version mocks every `/functions/v1/` call with `page.route`: threads, thread, read, send, `family/:id`, `family/me`, `playdates/availability/:userId`, `community/suggested` and `moderation/blocks`. That means it needs **no seeded project and no `frontend/.env`**. Auth is left alone, so real credentials still sign in for real. Slot dates are computed relative to today, so the specs don't go stale. Viewports: md = 800px, lg = 1280px, below md = 390px.
+
+| Scenario | Spec | Status |
+|---|---|---|
+| md+: list in the left column, "Pick a conversation" empty centre when none is selected | `frontend/e2e/messages-pages.spec.ts` | pass |
+| md+: choosing a row opens it in place, the URL becomes `/messages/:userId`, focus moves to the "Conversation with {name}" pane, and the row gets `aria-current="page"` | `frontend/e2e/messages-pages.spec.ts` | pass |
+| md+: back/forward between two conversations restores the URL and thread | `frontend/e2e/messages-pages.spec.ts` | pass |
+| md+: a reply sent from the pane ("Message to {name}") shows in the thread without leaving the page | `frontend/e2e/messages-pages.spec.ts` | pass |
+| md to lg: no right column (no "About this family") | `frontend/e2e/messages-pages.spec.ts` | pass |
+| md+, no threads: "No conversations yet." plus "Start your first conversation" | `frontend/e2e/messages-pages.spec.ts` | pass |
+| lg: About this family shows name, location, bio, one Request slot and "View family page" → `/family/:familyId` | `frontend/e2e/messages-pages.spec.ts` | pass |
+| lg: Families to say hi to shows 3 of 4 returned rows with reason lines ("Also in Portland", "Also in OR", "Open {Wkd} 10am"); the 4th row is dropped | `frontend/e2e/messages-pages.spec.ts` | pass |
+| lg: a suggestion's Message action opens that family in the centre (URL, focus, "No messages yet — say hi.") | `frontend/e2e/messages-pages.spec.ts` | pass |
+| lg: `community/suggested` → `[]` means no "Families to say hi to" heading at all (asserted after the response lands; mutation-checked red with rows) | `frontend/e2e/messages-pages.spec.ts` | pass |
+| below md: list page with a visible h1 and no rails | `frontend/e2e/messages-pages.spec.ts` | pass |
+| below md: row → separate thread page (list gone) → "← All messages" → list | `frontend/e2e/messages-pages.spec.ts` | pass |
+
+Not E2E-covered, on purpose: the filter's results-count announcement, the status announcements for new or sent messages, and the blocked-partner states. These are timing and aria details that the RTL tests in `Messages.test.tsx` already cover. Exact ranking and exclusions are tested server-side (`suggested.test.ts`). The old spec's "start a conversation from a family profile" flow belongs to `profile-pages.spec.ts` and the seeded project, so it was dropped here.
 
 ### Code review
-*(filled by code-reviewer; populated during building → review, not at speccing time)*
+
+*code-reviewer, 2026-11-27, 11:24. Reviewed `origin/master...HEAD` (merge base `d549348`). Local `master` is stale: diffing against it also pulls in #89–#91, so cut each PR from `origin/master`. Commits in scope: `93aaaac` (backend), `d0fa07f` (PR A), `e7938ab` (PR B).*
+
+**Summary.** Reviewed 27 code files (+2665/−308). The service-role usage holds up: it passes every check the dispatcher set (details below). The ranking, exclusions, max 3, `reason`, and the "no section on loading / error / []" rule are all implemented and tested on both sides. The backend/frontend contract matches: `SuggestedFamilyDTO = ListedFamilyDTO + reason`, and `FamilyDTO.city/state` is `.nullish()` against a backend that sends null. The diff adds no `any`, `@ts-ignore`, `console.*`, inline styles, or commented-out code. PR A builds and passes on its own: I applied `d0fa07f` to an `origin/master` export with no backend commit, and got `tsc` clean and vitest 54 files / 449 passed. Its cards aren't mounted, so it has no build-time dependency on `93aaaac`. HEAD: `tsc --noEmit` clean. `deno test` on the 2 new suites: 46/46. One must-fix: a silent row cap that can let an existing thread partner through. Also one escalation about block privacy, which is a product decision, not a code defect.
+
+**Service-role check (dispatcher's conditional approval).** Every condition holds:
+- **One use only.** The service client is created only in `handleSuggested → excludedFamilyIds`, and only when the caller has a family row. It is used for one query: `blocks.select("blocker_family_id").eq("blocked_family_id", viewer.id)`. Every other query in `suggested.ts` and `index.ts` takes the caller's `supabase` client. Tests assert the client is never created on `/recent` or for a caller with no family.
+- **Filter value comes from the caller.** `viewer.id` is read through the caller's own client, `families.eq("user_id", <auth.getUser id>)`. It is a parameterized `eq` behind a UUID guard, and no request input reaches it.
+- **Nothing returned or logged.** Results go only into `excluded`, which drops rows before the pool's `limit(50)`, so the row count doesn't reveal a gap either. Nothing is logged.
+- **Key handling matches `admin/index.ts`.** Same `createClient(SUPABASE_URL!, SUPABASE_SERVICE_ROLE_KEY!)`, injected as a factory. A missing key throws inside the `try`, so the request fails closed with a 500.
+
+**Must-fix**
+- `supabase/functions/community/suggested.ts:96-108` (`threadPartners`): **the exclusion fails open once the messages query hits PostgREST's row cap.** Hosted Supabase caps every response at `max_rows`, 1000 by default, and returns no error. This query has no order or pagination, and its row count grows with the caller's message history.
+  - **How it fails:** a viewer has 1,200 messages with family A and 3 old messages with family B, and both are in the 50-family pool. The response stops at 1000 arbitrary rows, B's rows aren't among them, so B is suggested even though a thread exists.
+  - **Why it's must-fix:** it breaks the user-approved rule "families the viewer already has a thread with". It also contradicts the spec's "fails closed … never a list that might include … an existing thread". The spec's argument that a capped version "would risk false negatives" applies to this uncapped query too; the cap is just implicit.
+  - **Fix:** page with `.range()` until a page comes back short, or ask for `{ count: 'exact' }` and return 500 when `count > data.length`. Add a test where the fake returns a full page.
+
+**Escalate to tech-lead / user (not counted as must-fix: it follows from the approved AC, not from the code)**
+- **Excluding blockers lets a blocked family work out who blocked it.** The `blocks` migration's design goal is that a blocked family can't find out who blocked them, and messaging keeps that hidden (sends to a blocker succeed silently). `/community/recent` and `/search` still list blockers, with the same row shape (`city`, `state`, `nextFreeSlotStart`, `updatedAt`). `/suggested` is fully deterministic and returns `reason`.
+  - **How it can be used:** a caller sees family X in the Community rail with the caller's own city, an open slot, and no thread. X is missing from "Families to say hi to", while a lower-ranked `same_state` or `recent` family is shown. So X has blocked the caller.
+  - **Easier with a forged location:** the caller can make this sharper by setting their own `families.city` to X's, if RLS allows owner updates of that column (`/family/me` PATCH doesn't expose it).
+  - **What I suggest:** the user should explicitly accept this. The alternative is to exclude only the caller's own blocks, as `/recent` does. There's no partial fix that keeps the either-direction rule.
+
+**Nice-to-have**
+- **Deploy order (PR B vs backend).** The `master` community function answers any unknown path as `/recent`. If PR B ships before `93aaaac`'s function is deployed, `/community/suggested` returns `/recent` rows with no `reason`, and `.catch(null)` accepts them. The card would then suggest thread partners and blockers. CI doesn't deploy Edge Functions, so treat "backend deployed" as a manual gate before PR B merges. Optional hardening: drop rows whose `reason` is null.
+- `suggested.ts:164`: the 500 body returns the raw `e.message`, which includes the service-role query's error text. It carries no row data, but a generic `"Couldn't load suggestions"` would be safer. Same pattern as `/recent`.
+- `suggested.ts:86`: the `.not("id","in",(…))` list has no bound. A caller blocked by hundreds of families gets a URL over PostgREST's limit and a 500. That's safe (fails closed) but means no suggestions at all.
+- `AboutFamilyCard.tsx:23-28`: `upcomingFreeSlots` compares and sorts `${date}T${startTime}` as plain strings. `start_time` isn't validated (playdates POST stores any string), and `_shared/familyListing.ts` pads it for exactly this reason. So a `"9:00"` slot sorts as later than `"10:30"` and stays "upcoming" after it has started. That offers a Request chip for a past slot. Pad first, like `composeSlotStart`.
+- **Function length over 40 lines:** `ConversationList` (about 59), `ConversationPane` (about 49), `SuggestedFamiliesCard` (about 46), `MessagesPage` (about 45), `ConversationRow` (about 43). Possible splits: `ListBody`, `RightRail`, `SuggestionRow`.
+- **Logic in component files** (rules: logic lives in hooks):
+  - `reasonLine` and `openSlotLine` (SuggestedFamiliesCard).
+  - `upcomingFreeSlots` (AboutFamilyCard).
+  - The filter, `rowTime` and `useSettledValue` (ConversationList).
+
+  Move these to `features/messages/hooks/` (for example `useSuggestedFamilies`, `useConversationFilter`) or `utils/`, with unit tests.
+- **No co-located tests:** `ConversationList`, `ConversationPane`, `useConversationPane` and `useMediaQuery` are covered only through `Messages.test.tsx`. The rule is one co-located smoke test per component.
+- **No barrel:** `features/messages/` has no `index.ts`, so `Messages.tsx` imports four deep paths. Pre-existing for this folder.
+- **Repeated constants:** `BONE` (3 files), `TEXT_LINK` (2), `EYEBROW` and the rail-card classes. Extract shared skeleton and rail-card components instead of copying the strings.
+- **Screenshot in the wrong PR:** `docs/screenshots/messages-two-pane/after-mobile.png` is committed in PR A (`d0fa07f`), but it shows PR B's PaneHeader, location line and TimeDivider. With PR A alone, the mobile thread page still shows "Conversation / With {name}" and per-bubble times. Move it to PR B, or recapture PR A's mobile "after".
+- The live filter in `ConversationList` is a `useState` controlled input, not RHF. That's fine as an exception: it has no submit and no validation. Noted only so it isn't flagged later.
+
+**Acceptance criteria spot-check**
+- [x] **Three-column grid at md and wider:** met, as amended by the 10:51 ruling. md is list + pane, and lg adds the 240px right track. Search's grid is copied, not shared.
+- [x] **Left column:** avatar, name, one-line preview, compact time, unread badge plus sr-only count, "Search conversations" filter, "+ New message" → `/search`.
+- [x] **Center column:** the thread renders in place. Both routes mount `MessagesPage`, so selecting a thread changes the URL and back/forward work. The empty state covers "has threads" and "no threads".
+- [x] **About this family:** avatar, name, location, bio, up to 3 upcoming free slots with Request, and "View family page". Slots are hidden for a blocked partner (N-7). One edge case: unpadded start times (see nice-to-have).
+- [ ] **Exclusions:** self (`neq user_id`) and blocked in both directions are correct. Thread partners are matched by `ownerId` against message ends, but **can fail open past the 1000-row cap (must-fix)**.
+- [x] **Ranking:** `rankKey` is lexicographic: same_city (+slot) > same_city > same_state (+slot) > same_state > open_slot > recent, with `updated_at desc` as the tiebreak. City matches require the state to match too.
+- [x] **Max 3, each with a reason line and a Message action:** the server clamps `limit` to 1..3 and the client also slices to 3. Reason lines follow the Microcopy table. Message → `/messages/:ownerId`.
+- [x] **Not rendered when no family qualifies:** `SuggestedFamiliesCard` returns `null` unless `data.length > 0`. That means no `<aside>`, heading or placeholder while pending, on error, or on `[]`. Covered by card tests (pending with `delay('infinite')`, 500 with an empty container, `[]`) and by page tests.
+- [x] **Below md unchanged:** still a list page, then a thread page with "← All messages". The rails aren't mounted (`useMediaQuery`, not CSS). The header and bubble restyle was accepted by ruling (5).
 
 ## Design — Spec
 
@@ -640,6 +767,88 @@ Not required to reach 3:1: the Request chip outline (1.41, the label identifies 
    - ViewFamilyLink and NewMessageLink are `text-sm` blocks, about 20px tall. Add `min-h-6`, as Search's rail footer link does. Visual doesn't have this yet.
    - MessageAction (`min-h-11`), Send (`min-h-11`), the textarea (`min-h-11`) and conversation rows (about 56px, full width) pass as Visual specifies.
    - A clear (×) button in the filter, if added, is icon-only, so it gets `size.hitTarget.min` (44px). Test: class assertions on each of the above, as in [[features/search-browse-directory]].
+
+#### Build-stage verification (2026-11-27)
+
+Checked against commits `d0fa07f` and `e7938ab` (frontend), the 10:51 dispatcher rulings (no header ⋯; md = list + pane, lg adds the right column), and `after.png` / `after-mobile.png`. Paths below are relative to `frontend/src/`.
+
+**Result: 23 of 23 applicable BLOCKING requirements pass, 0 fail.** Requirement 28 does not apply because the header ⋯ was not built (ruling 1). Requirement 15 passes; its test (d) is carved out below because the bug behind it predates this feature. Six new NON-BLOCKING findings are listed at the end.
+
+**axe-core.**
+- `npx vitest run src/tests/a11y.test.tsx src/pages/Messages.test.tsx src/features/messages`: 6 files, 84 tests, all pass, including the Messages list and MessageThread axe cases.
+- The committed sweep only covers the layout below md, with no data. `tests/setup.ts` stubs `matchMedia` as always false, so the three-column layout never runs under axe in CI (finding N-B5).
+- To cover it, I ran a temporary axe suite (deleted afterwards, nothing committed). It used the real route shape, populated data and `color-contrast` off, as the sweep does. **0 violations in every state:**
+  - lg `/messages` with nothing selected
+  - lg `/messages/u1` with the About card, slots and suggestions
+  - lg, a thread containing only my own messages
+  - lg, blocked partner
+  - md `/messages/u1`
+  - below md, the list
+  - below md, a thread
+- The only "incomplete" result is `aria-valid-attr-value` on the shipped `ModerationMenu` trigger: `aria-controls` points at a menu that isn't in the DOM while it is closed. That component predates this feature (N-B3).
+- jsdom does no layout, so axe can't really test `scrollable-region-focusable`. Requirement 22 passes on code inspection instead.
+
+**Contrast.** Checked by class against the spec-stage token ratios. The screenshot was not pixel-sampled because no imaging library is installed. `after.png` matches what the classes say. The new colour pairs are white on `brand.primary.pressed` for the sent bubble and the unread badge (4.86, pass) and the `brand.primary.pressed` selected-row bar (4.86 against the card, 4.14 against the fill, pass for non-text). The mobile "← All messages" link changes from `text-brand-primary` (3.66, which failed on master) to pressed (4.71), so it now passes.
+
+| # | Verdict | Evidence |
+|---|---|---|
+| 1 | PASS | `text-brand-primary-pressed` on "Message" (`SuggestedFamiliesCard.tsx:93`), "View family page" (`AboutFamilyCard.tsx:20,136`), "+ New message" (`ConversationList.tsx:13,169`) and "← All messages" (`ConversationPane.tsx:141`). None of them gets a `bg-surface-subtle` fill. |
+| 2 | PASS | `placeholder:text-ink-muted` on both fields (`ConversationList.tsx:140`, `MessageComposer.tsx:73`). Test: `should_use_a_readable_placeholder_and_a_visible_field_border`. |
+| 3 | PASS | `border-ink-muted/70` (3.54) on both fields, at the same lines. Same test. |
+| 4 | PASS | Selected row has `border-l-4 border-brand-primary-pressed`, and other rows get a transparent 4px border (`ConversationList.tsx:72-74`). Visible in `after.png`. |
+| 6 | PASS | One h1, "Messages" (`Messages.tsx:34,54`). The h2s, in order, are Conversations, {partner}, About this family, Families to say hi to; the h3 is "Open playdates". The empty state's h2 is "Pick a conversation" or "Start your first conversation". Confirmed in my temporary run. |
+| 7 | PASS | `<nav aria-labelledby>` (`ConversationList.tsx:128`). Centre `<section aria-label="Conversation with …">` (`ConversationPane.tsx:145`), or labelled by its h2 when nothing is selected (`:35`). Each card is its own `<aside aria-labelledby>` (`AboutFamilyCard.tsx:160`, `SuggestedFamiliesCard.tsx:70`). The right column is a plain `<div>` (`Messages.tsx:59`). |
+| 8 | PASS | `SuggestedFamiliesCard.tsx:66` returns null unless the request succeeded with at least one row. Tests: `should_render_nothing_while_the_request_is_pending` / `…_when_the_request_fails` / `…_when_no_family_qualifies` and `should_render_no_right_column_landmark_with_nothing_selected_and_no_suggestions`. The About card isn't mounted without a `userId` (`Messages.tsx:60`). |
+| 9 | PASS | `should_lay_out_conversations_then_the_conversation_then_the_family_card`. My temporary run confirmed the order nav → section → About → Suggestions with `compareDocumentPosition`, and found no `flex-col-reverse` or `order-` classes. The list is pinned to the newest message by setting `scrollTop` (`useConversationPane.ts:64-71`). |
+| 10 | PASS (WCAG substance), with deviations noted | Below md, the rails are never mounted (`Messages.tsx:29-49`, `useMediaQuery`). That is stronger than `hidden md:block`, and there is no `sr-only`, opacity or transform hiding. The `below md` tests and both a11y sweep cases pass. Below md, the tree now differs from master on purpose: the h1 changes from "Conversation" to an sr-only "Messages" plus an h2 with the partner name (frontend Deviation 5), and there are sender prefixes, a "Messages" region and a "Message to {name}" label. The list's empty text changes from "No messages yet." to "No conversations yet." None of this fails WCAG, and every change is a gain or neutral. Design-lead needs to accept Deviation 5, and e2e-test-writer owns `e2e/messages-pages.spec.ts`. |
+| 11 | PASS | `ConversationList.tsx:70`. Tests: `should_mark_only_the_selected_row_as_the_current_page` and `should_mark_no_row_as_current_with_nothing_selected`. |
+| 12 | PASS | The badge is `aria-hidden` (`:94`) and the sr-only "{n} unread" comes last (`:101`). Test: `should_read_the_unread_count_at_the_end_of_the_row_link`. `/^Kuratars.*3 unread$/` also matched in my temporary run. |
+| 13 | PASS | `type="search"` with a label (`:133-141`). `role="status"` is mounted from the first render (`:142`). The status text settles after 500ms (`useSettledValue`), and the no-match line goes through it (`filterResultLine`). Test: `should_filter_conversations_by_name_and_announce_the_result`. |
+| 15 | PASS ((d) carved out, see below) | The skip rule is at `hooks/useFocusMainOnRouteChange.ts:14-16,42`. The centre takes focus on a change and not on the first mount (`useConversationPane.ts:46-57`), and has `tabIndex=-1` plus `focus:outline-none`. Tests: (a) `should_focus_the_new_conversation_when_a_row_is_clicked`; (b)+(c) `should_focus_the_conversation_again_on_back_and_the_empty_state_at_the_list`; (e) `should_leave_focus_alone_on_a_deep_link`; (f) `should_focus_main_when_moving_from_the_list_to_a_thread`; plus `should_focus_the_conversation_opened_from_a_suggestion`. In my temporary run, Tab from the focused centre went header link → "Messages" region → "More actions" → textarea → Send → the Request chips, as specified. |
+| 16 | PASS (see N-B1) | The section renders in every state. The name comes from the thread list, then `family/:id`, then the messages, then `formatAuthor` (`useConversationPane.ts:112-114`). Header bones are `aria-hidden` inside the section. Test: `should_focus_the_conversation_while_its_messages_are_still_loading`. No focused element gets removed: a suggestion row only drops out after a send, and focus is in the composer by then. |
+| 18 | PASS | Every control is native. In my temporary run, Escape on the bubble "More actions" menu returned focus to its trigger with `aria-expanded="false"`. Nothing sets `autoFocus` in the messages feature (NON-BLOCKING part met). The header ⋯ test doesn't apply (not built). |
+| 19 | PASS | `focus-visible:ring-2 ring-brand-primary` on rows (inset), the filter, text links, the header link, the scroll region (inset), the textarea and Message. Send and "Find a family" have `ring-offset-2` (test `should_give_send_a_44px_target_and_an_offset_focus_ring`). The grid has `scroll-my-20`, `textarea` included (`Messages.tsx:15`). Nothing inside the centre's scroll container is sticky. |
+| 20 | PASS | `MessageBubble.tsx:20,32`. Tests: `should_prefix_my_own_message_with_a_visually_hidden_you` and `should_prefix_a_received_message_with_the_given_sender_name`. The page test checks "Kuratars: Hi there" and "You: Hello back". |
+| 21 | PASS | `<ol>` with one `<li>` per message. The divider is `aria-hidden` inside the next message's `<li>`, and each bubble keeps an sr-only `<time>` (`ConversationPane.tsx:57-70`, `MessageBubble.tsx:35-43`). Test `should_list_messages_in_order_with_spoken_senders_and_no_live_region_on_the_history` checks 3 items for 3 messages, with no `role="log"` and no `aria-live` on any ancestor. |
+| 22 | PASS | `role="region" aria-label="Messages" tabIndex=0` at md+ (`ConversationPane.tsx:147-153`). Below md there's no inner scroll, so no tab stop is needed. axe is clean for a thread with only my own messages. |
+| 25 | PASS | `useId` label and error ids, `aria-invalid` and `aria-describedby` (`MessageComposer.tsx:27-28,60-70`). Tests: `should_link_the_empty_message_error_to_the_field` and `should_name_the_composer_after_the_partner`. The recipient label is met (NON-BLOCKING). The IME clause doesn't apply because Enter-to-send wasn't added. |
+| 26 | PASS | `PlaydateBadge` with `to` and an `accessibleLabel` that starts "Request a playdate with …". The glyph is `aria-hidden` (`PlaydateBadge.tsx:25`). Slots are in a `<ul>` with `<time dateTime>` (`AboutFamilyCard.tsx:99-114`). Test: `should_list_up_to_three_upcoming_free_slots_soonest_first_with_request_links`. |
+| 27 | PASS | "Message {name}" (`SuggestedFamiliesCard.tsx:92`) and "View family page for {name}" with the → `aria-hidden` (`AboutFamilyCard.tsx:136-137`). Tests: `should_offer_one_message_link_per_row_to_the_owner_thread` and `should_link_to_the_family_page_with_a_label_that_starts_with_the_visible_text`. |
+| 28 | N/A | Header ⋯ not built (ruling 1). |
+| 32 | PASS | `min-h-6` on "+ New message", "View family page" and "Try again". `min-h-11` on Message, Send and the textarea. Rows are at least 56px. Slot rows keep `py-2`. |
+
+**NON-BLOCKING requirements.**
+- 14: PASS (`should_keep_the_filter_text_when_a_conversation_is_selected`).
+- 17: not built, as frontend-dev reported. Still NON-BLOCKING.
+- 23: PASS (`should_announce_new_inbound_messages_in_the_open_thread_only`), see N-B2.
+- 24: PASS (`should_say_message_sent_after_a_send`), see N-B2.
+- 29: PASS.
+- 30: PASS. `aria-busy` is on the list wrapper, the scroll region, the About body and the slots, and never on `<main>`, the centre, or anything containing a status region.
+- 31: PASS. Bones have `motion-reduce:animate-none`, and the scroll pin sets `scrollTop` directly instead of scrolling smoothly.
+- 5: not met. The shared `Avatar` still draws the initial in `text-brand-primary` on its tint (`components/Avatar/Avatar.tsx:36`). It is exempt because it's `aria-hidden`, and the component is shared and unchanged here.
+
+**Ruling on requirement 15 (d): the bug predates this feature, it is not a regression, and it does not block this feature.**
+- On `master`, `useFocusMainOnRouteChange` is the same apart from the new skip rule. Every page renders its own `<Layout>` (for example `pages/Home.tsx`), so any move between pages remounts Layout, and the `isInitialRender` ref then skips the focus move.
+- My temporary run had two distinct stub pages that each render `<Layout>`, with no messages code involved. Navigating `/` → `/feed` left focus on `body`, and `/messages/u1` → `/` did the same.
+- `useFocusMainOnRouteChange.test.tsx` only navigates inside one persistent Layout, so it never catches this.
+- On master, `/messages/u1` was a different component (`MessageThreadPage`), so leaving it also remounted Layout. Requirement 15 says the reset when leaving `/messages*` stays "unchanged", and it is unchanged.
+- Below md, this feature actually fixes one case: `/messages` → `/messages/u1` now shares one page instance, so focus goes to `#main`. On master it stayed wherever the click left it.
+- It is still a 2.4.3 gap across the whole site and needs its own feature file, for example `fix/route-focus-persistent-layout`: call the hook once from a route layout that stays mounted. The messages skip is pathname-based, so it keeps working after that move.
+
+**New findings (all NON-BLOCKING)**
+- **N-B1: wrong name announced on arrival for a new conversation.**
+  - What happens: when a conversation has no thread yet (opened from "Families to say hi to"), the centre takes focus before `family/:id` has loaded. Screen readers announce "Conversation with A former member", and the composer is labelled "Message to A former member" until the family loads. My temporary run, with the family response delayed, showed that name at the moment focus landed. The name corrects itself later, but focus has already been announced.
+  - Cause: the spec, not the build. Requirement 16 put `formatAuthor(null)` last in the fallback chain, but that string means "deleted account".
+  - Fix (frontend-dev, small): while `!partnerKnown`, label the region "Conversation" or "Loading conversation…", and use the plain "Message" label. Or seed `familyKeys.byId(ownerId)` from the suggestion row before navigating. Keep "A former member" for a confirmed null name or a 404.
+  - The existing test `should_focus_the_conversation_opened_from_a_suggestion` hides this because `findByRole` waits until the name is final.
+  - Requirement 16 is amended to match: the `formatAuthor(null)` fallback applies only once nothing else can supply a name.
+- **N-B2: repeated status messages aren't re-announced.**
+  - `useConversationStatus` sets the same string again. Two single inbound messages arriving in separate refetches both give "New message from {name}", and two sends in a row both give "Message sent". The DOM text doesn't change, so screen readers stay silent the second time.
+  - Fix: clear the status before setting it, or key the text node per event.
+- **N-B3: `ModerationMenu` `aria-controls` while closed (shared component, predates this feature).** The trigger's `aria-controls` points at a menu id that isn't in the DOM while the menu is closed, which is why axe reports `aria-valid-attr-value` as incomplete. Set `aria-controls` only while the menu is expanded.
+- **N-B4: long names cut off in the About card (for ui-designer).** The family name in About this family's Identity row still uses `truncate` (`AboutFamilyCard.tsx:40`) in the 240px column. The 11:17 rail-wrap follow-up gave the other two rails `line-clamp-2`; this one wasn't changed. The full name stays in the accessibility tree.
+- **N-B5: CI axe sweep doesn't cover md/lg (for qa-engineer).** `tests/a11y.test.tsx` renders `/messages` below md only, with no data. Add md and lg cases with threads, a selected thread, the About card with slots, and suggestions (mock `matchMedia` as `Messages.test.tsx` does). Otherwise the three-column page has no axe coverage in CI.
+- **N-B6: mobile links rely on the browser's default focus outline.** "← All messages" (`ConversationPane.tsx:141`) and "Back home" (`Messages.tsx:43`) have no `focus-visible` ring class, so they show the browser's default outline. That still passes 2.4.7, and both pass 2.5.8 through its spacing exception, but they don't match the project's focus ring.
 
 ## Marketing — Spec
 

@@ -5,6 +5,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { http, HttpResponse, type JsonBodyType } from 'msw';
 import { renderWithProviders } from '@/tests/render';
+import { expectNoA11yViolations } from '@/tests/a11y';
 import { server, FUNCTIONS_BASE, handlers } from '@/tests/msw-server';
 import { useAuthStore } from '@/stores/auth';
 import { messageKeys } from '@/api/messages';
@@ -408,6 +409,89 @@ describe('MessagesPage at md and wider', () => {
     await user.click(screen.getByRole('button', { name: /send/i }));
     const status = within(centerRegion('Conversation with Kuratars')).getByRole('status');
     await waitFor(() => expect(status).toHaveTextContent('Message sent'));
+  });
+
+  it('should_use_the_rail_main_rail_grid_with_a_scroll_margin_for_focusables', async () => {
+    mockApi();
+    renderApp('/messages');
+    const grid = screen.getByRole('navigation', { name: 'Conversations' }).parentElement;
+    expect(grid).toHaveClass(
+      'md:grid-cols-[240px_minmax(0,1fr)]',
+      'lg:grid-cols-[240px_minmax(0,1fr)_240px]',
+      '[&_:is(a,button,input,textarea)]:scroll-my-20',
+    );
+  });
+
+  it('should_put_the_chosen_conversation_in_the_url', async () => {
+    mockApi();
+    const user = userEvent.setup();
+    const { router } = renderApp('/messages/u1');
+    await user.click(await screen.findByRole('link', { name: /^Anderson/ }));
+    expect(router.state.location.pathname).toBe('/messages/u2');
+  });
+
+  it('should_mark_the_selected_row_with_a_leading_bar_as_well_as_a_fill', async () => {
+    mockApi();
+    renderApp('/messages/u1');
+    await screen.findByRole('link', { name: /^Kuratars.*unread$/ });
+    const current = conversationLinks().find((a) => a.getAttribute('aria-current') === 'page');
+    expect(current).toHaveClass('border-l-4', 'border-brand-primary-pressed');
+  });
+
+  it('should_give_the_conversation_filter_a_readable_placeholder_and_a_visible_border', async () => {
+    mockApi();
+    renderApp('/messages');
+    expect(screen.getByRole('searchbox', { name: 'Search conversations' })).toHaveClass(
+      'placeholder:text-ink-muted',
+      'border-ink-muted/70',
+    );
+  });
+
+  it('should_style_new_message_as_pressed_green_text_with_a_24px_target', async () => {
+    mockApi();
+    renderApp('/messages');
+    const link = screen.getByRole('link', { name: 'New message' });
+    expect(link).toHaveClass('text-brand-primary-pressed', 'min-h-6');
+    expect(link.className).not.toMatch(/(^|\s)(text-brand-primary|bg-surface-subtle|hover:bg-surface-subtle)(\s|$)/);
+  });
+
+  it('should_keep_the_conversation_in_reading_order_without_reversed_or_reordered_flex', async () => {
+    mockApi();
+    renderApp('/messages/u1');
+    const center = await screen.findByRole('region', { name: 'Conversation with Kuratars' });
+    await within(center).findByText('Hi there');
+    const reordered = [center, ...center.querySelectorAll('*')].filter((el) =>
+      /(^|\s)(\w+:)*(flex-col-reverse|flex-row-reverse|order-[\w-[\]]+)(\s|$)/.test(el.getAttribute('class') ?? ''),
+    );
+    expect(reordered).toHaveLength(0);
+  });
+
+  it('should_render_no_suggestions_landmark_when_the_suggestions_request_fails', async () => {
+    let served = false;
+    mockApi();
+    server.use(
+      http.get(`${FUNCTIONS_BASE}/community/suggested`, () => {
+        served = true;
+        return HttpResponse.json({ error: 'boom' }, { status: 500 });
+      }),
+    );
+    renderApp('/messages/u1');
+    await screen.findByRole('complementary', { name: 'About this family' });
+    await waitFor(() => expect(served).toBe(true));
+    await act(async () => {});
+    expect(screen.queryByText('Families to say hi to')).not.toBeInTheDocument();
+  });
+
+  it('should_have_no_axe_violations_with_all_three_columns_and_a_thread_of_only_my_messages', async () => {
+    mockApi({
+      threadU1: [message('m2', 'u1', true, 'Hello back', 110), message('m5', 'u1', true, 'Still there?', 3)],
+      suggested: [family('u9', 'f-9', 'Nguyen Family', { reason: 'recent' })],
+    });
+    renderApp('/messages/u1');
+    await screen.findByText('Still there?');
+    await screen.findByRole('complementary', { name: 'Families to say hi to' });
+    await screen.findByRole('link', { name: 'View family page for Kuratars' });
+    await expectNoA11yViolations(document.body);
   });
 });
 

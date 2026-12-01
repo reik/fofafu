@@ -196,4 +196,35 @@ describe('SuggestedFamiliesCard', () => {
     const row = await reasonLineFor({ reason: 'open_slot', nextFreeSlotStart: floating(localDay(-1), '10:00:00') });
     expect(row).not.toHaveTextContent(/Open/);
   });
+
+  it('should_show_no_reason_for_an_open_slot_with_no_start', async () => {
+    const row = await reasonLineFor({ reason: 'open_slot', nextFreeSlotStart: null });
+    expect(row).not.toHaveTextContent(/Open/);
+  });
+
+  it('should_still_name_the_weekday_for_an_open_slot_six_days_away', async () => {
+    const day = localDay(6);
+    const row = await reasonLineFor({ reason: 'open_slot', nextFreeSlotStart: floating(day, '10:00:00') });
+    const weekday = day.toLocaleDateString('en-US', { weekday: 'short' });
+    expect(within(row).getByText(`Open ${weekday} 10am`)).toBeInTheDocument();
+  });
+
+  it('should_name_the_date_for_an_open_slot_exactly_seven_days_away', async () => {
+    const day = localDay(7);
+    const row = await reasonLineFor({ reason: 'open_slot', nextFreeSlotStart: floating(day, '10:00:00') });
+    const monthDay = day.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    expect(within(row).getByText(`Open ${monthDay}, 10am`)).toBeInTheDocument();
+  });
+
+  it('should_send_the_viewers_floating_local_now_so_the_server_ranks_open_slots_in_local_time', async () => {
+    let sentNow: string | null = null;
+    server.use(
+      http.get(`${FUNCTIONS_BASE}/community/suggested`, ({ request }) => {
+        sentNow = new URL(request.url).searchParams.get('now');
+        return HttpResponse.json([]);
+      }),
+    );
+    await renderSettled();
+    expect(sentNow).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+  });
 });
