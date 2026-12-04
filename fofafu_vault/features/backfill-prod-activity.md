@@ -3,7 +3,7 @@ slug: backfill-prod-activity
 title: Backfill Prod Activity (Oct–Dec 2026)
 owner: engineering
 collaborators: []
-status: review
+status: shipped
 priority: P2
 created: 2026-12-04
 target: null
