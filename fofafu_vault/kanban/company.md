@@ -5,7 +5,6 @@ team: company
 
 > Navigation: [[kanban/engineering]] · [[kanban/design]] · [[kanban/marketing]] · [[README]] · [[protocols/dispatch]]
 ## Backlog
-- [ ] [[features/backfill-prod-activity]] @engineering — 300 rows of Oct–Dec demo activity on prod, weighted to the Hernandez Family
 - [ ] [[features/navbar-component-extraction]] — fast-follow from [[features/header-nav-redesign]]'s code review: extract NavTrackItem/AccountChip out of the 238-line Navbar() per ui-designer's already-named component anatomy
 - [ ] [[features/auth-user-name-semantics]] — product decision needed: AuthUser.name is a household name, not a person's name, made newly visible by [[features/header-nav-redesign]]
 - [ ] [[features/staging-environment]] — dedicated staging Supabase project + separate Vercel deployment, isolated from production
@@ -20,6 +19,7 @@ team: company
 - [ ] [[features/migrate-render-to-vercel-supabase]] — eng-infra-4 (frontend supabase-js auth swap) + eng-infra-5 (frontend Edge Function wiring for announcements/family/community/search) both closed to Review; frontend 132/132 tests green, tsc/build clean. Same-day correction: an earlier attempt to delete the old Express auth endpoints was a production regression (would have broken messages/playdates/uploads/coach auth entirely), caught before merge — reverted, and auth.middleware.ts now accepts a Supabase session token as a fallback alongside the legacy JWT. Backend 147/147 tests pass, tsc clean. Phase 5 parent (eng-infra-1) remains building — eng-infra-3/6/7/8 still outstanding
 
 ## Review
+- [ ] [[features/backfill-prod-activity]] @engineering — 300 rows of Oct–Dec demo activity on prod, weighted to the Hernandez Family
 - [ ] [[features/messages-two-pane]] — three-column /messages: conversation in place + About this family + Families to say hi to (server-ranked, hidden when empty)
 - [ ] [[features/search-browse-directory]] — engineering + design both returned success: /search is a wide three-column browsable directory (families listed by default, "Near me" and "Open for playdates" filters kept in the URL, "Open for playdates this week" rail); search + community functions return city/state/next free slot with a capped `limit` and one bounded slot query per family. Frontend 346/346, edge functions 159/159, e2e 18/18 (mocked auth, stubbed functions), code review 0 must-fix, accessibility 17/17 blocking. Ships as three PRs against master: backend, frontend, vault tracking. Not yet run against real Supabase; functions not deployed.
 - [ ] [[features/coach-verdict-tool]]
