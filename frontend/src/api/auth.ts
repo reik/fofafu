@@ -21,6 +21,17 @@ export const ForgotPasswordPayload = z.object({
 });
 export type ForgotPasswordPayload = z.infer<typeof ForgotPasswordPayload>;
 
+export const ResetPasswordPayload = z
+  .object({
+    password: z.string().min(8, 'Use at least 8 characters.').max(200),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Those passwords don't match.",
+    path: ['confirmPassword'],
+  });
+export type ResetPasswordPayload = z.infer<typeof ResetPasswordPayload>;
+
 /**
  * We cannot tell "wrong password" apart from "pre-existing (pre-migration)
  * account with no Supabase Auth record" from the client — Supabase returns
