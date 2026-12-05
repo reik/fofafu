@@ -4,6 +4,7 @@ import LoginPage from '@/pages/Login';
 import RegisterPage from '@/pages/Register';
 import VerifyEmailPage from '@/pages/VerifyEmail';
 import ForgotPasswordPage from '@/pages/ForgotPassword';
+import ResetPasswordPage from '@/pages/ResetPassword';
 import HomePage from '@/pages/Home';
 import FamilyMePage from '@/pages/FamilyMe';
 import FamilyViewPage from '@/pages/FamilyView';
@@ -25,6 +26,7 @@ export const routes = [
       { path: '/register', element: <RegisterPage /> },
       { path: '/verify-email', element: <VerifyEmailPage /> },
       { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
       {
         element: <RequireAuth />,
         children: [
