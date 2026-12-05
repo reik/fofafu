@@ -17,6 +17,7 @@ team: engineering
 - [ ] eng-mobile-1 [[features/mobile-expo-bootstrap]] @engineering — Phase 4: mobile workspace + shared API client (deferred)
 
 ## In Progress
+- [ ] [[features/password-visibility-toggle]] @engineering — eye button to show/hide every password field; ships in layers (component, login + register, then reset-password after PR #97)
 
 ## Review
 - [ ] [[features/auth-password-reset-ui]] @engineering — no "Forgot password?" link or /forgot-password, /reset-password pages exist on the frontend, even though the Supabase-backed API functions (requestPasswordReset/updatePassword in api/auth.ts) already do; pure frontend gap, no backend work needed
