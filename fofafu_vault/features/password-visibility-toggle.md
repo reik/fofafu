@@ -3,7 +3,7 @@ slug: password-visibility-toggle
 title: Show/hide password toggle
 owner: engineering
 collaborators: []
-status: drafting
+status: building
 priority: P2
 created: 2026-12-04
 target: null
@@ -26,6 +26,7 @@ Password fields only show dots, so people can't check what they typed. Every pas
 - [ ] The button is at least 44×44px and the field keeps its current height.
 - [ ] Screen readers hear "Show password" or "Hide password".
 - [ ] Password managers still work (`autoComplete` values unchanged).
+- [ ] Password errors are linked to their field (`aria-invalid`, `aria-describedby`).
 
 ## Out of scope
 
@@ -33,7 +34,8 @@ Password fields only show dots, so people can't check what they typed. Every pas
 
 ## Open questions
 
-- Mock approval: pending.
+- Mock approved 2026-12-04.
+- Input borders are well under 3:1 contrast across the app (predates this feature); needs its own feature.
 
 ## Approaches
 
@@ -41,12 +43,15 @@ Password fields only show dots, so people can't check what they typed. Every pas
 2. Inline toggle in each form. No new component, but four copies.
 3. A UI library field. A new dependency for one button.
 
-## Design notes (proposed, not yet approved)
+## Design notes
 
 - `frontend/src/components/PasswordInput/` with its test and `index.ts`; forwards the ref so React Hook Form `register` keeps working.
 - Eye icon while hidden, crossed-out eye while visible; both go in `components/icons.tsx`.
 - Hide Edge's built-in reveal button so there are not two eyes.
 - Existing tests use `getByLabelText(/password/i)`, which would also match the button; they need a narrower query.
-- Build order: after PR #97 merges, so one PR covers all four fields.
+- Delivery, to stay under 16 files per PR:
+  1. `PasswordInput`, eye icons, this note and the mock.
+  2. Wire login and register (branch `feat/password-visibility-toggle-forms`).
+  3. Wire the two `/reset-password` fields after PR #97 merges.
 
 Mock: [password-visibility-toggle.html](../mocks/password-visibility-toggle.html)
