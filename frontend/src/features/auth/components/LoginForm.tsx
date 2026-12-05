@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthError, login as loginApi, LoginPayload } from '@/api/auth';
+import { PasswordInput } from '@/components/PasswordInput';
 import { cn } from '@/utils/cn';
 
 export function LoginForm() {
@@ -38,8 +39,15 @@ export function LoginForm() {
       </div>
       <div className="space-y-1">
         <label htmlFor="login-password" className="block text-sm font-medium">Password</label>
-        <input id="login-password" type="password" autoComplete="current-password" {...register('password')} className={inputCls} />
-        {errors.password && <p className="text-feedback-error text-xs">{errors.password.message}</p>}
+        <PasswordInput
+          id="login-password"
+          autoComplete="current-password"
+          aria-invalid={Boolean(errors.password)}
+          aria-describedby={errors.password ? 'login-password-error' : undefined}
+          {...register('password')}
+          className={inputCls}
+        />
+        {errors.password && <p id="login-password-error" className="text-feedback-error text-xs">{errors.password.message}</p>}
         <p className="text-sm">
           <Link to="/forgot-password" className="font-semibold text-brand-primary-pressed underline-offset-4 hover:underline">
             Forgot password?
