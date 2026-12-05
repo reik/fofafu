@@ -57,6 +57,11 @@ describe('app router', () => {
     expect(screen.getByRole('heading', { name: /reset your password/i })).toBeInTheDocument();
   });
 
+  it('should_serve_reset_password_instead_of_redirecting_away', () => {
+    const router = mountApp('/reset-password');
+    expect(router.state.location.pathname).toBe('/reset-password');
+  });
+
   it('should_redirect_unknown_paths_to_home_when_authenticated', () => {
     signIn();
     const router = mountApp('/definitely-not-a-page');
