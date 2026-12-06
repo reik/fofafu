@@ -21,11 +21,11 @@ Password fields only show dots, so people can't check what they typed. Every pas
 ## Acceptance criteria
 
 - [ ] Every password field has an eye button: login, register, and the two fields on `/reset-password` (PR #97, see [[features/auth-password-reset-ui]]).
-- [ ] Fields start hidden. Each button toggles only its own field and keeps the typed value.
-- [ ] The button never submits the form and works by keyboard.
-- [ ] The button is at least 44×44px and the field keeps its current height.
-- [ ] Screen readers hear "Show password" or "Hide password".
-- [ ] Password managers still work (`autoComplete` values unchanged).
+- [x] Fields start hidden. Each button toggles only its own field and keeps the typed value. (login, register)
+- [x] The button never submits the form and works by keyboard. (login, register)
+- [x] The button is at least 44×44px and the field keeps its current height. (login, register)
+- [x] Screen readers hear "Show password" or "Hide password". (login, register)
+- [x] Password managers still work (`autoComplete` values unchanged). (login, register; not tried with a real one)
 - [ ] Password errors are linked to their field (`aria-invalid`, `aria-describedby`).
 
 ## Out of scope
@@ -50,9 +50,9 @@ Password fields only show dots, so people can't check what they typed. Every pas
 - Hide Edge's built-in reveal button so there are not two eyes.
 - Existing tests use `getByLabelText(/password/i)`, which would also match the button; they need a narrower query.
 - Delivery, to stay under 16 files per PR:
-  1. `PasswordInput`, eye icons, this note and the mock.
-  2. Wire login and register (branch `feat/password-visibility-toggle-forms`).
-  3. Wire the two `/reset-password` fields after PR #97 merges. First give each button its own name (a11y N1), and link each field's error.
+  1. `PasswordInput`, eye icons, this note and the mock. Merged as #98.
+  2. Wire login and register: this PR. Before/after screenshots are `docs/screenshots/password-visibility-toggle/{before,after}.png` (login, 1280px).
+  3. Wire the two `/reset-password` fields (#97 has merged). First give each button its own name (a11y N1), and link each field's error.
 
 Mock: [password-visibility-toggle.html](../mocks/password-visibility-toggle.html)
 
