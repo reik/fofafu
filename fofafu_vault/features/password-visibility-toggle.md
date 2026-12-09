@@ -3,7 +3,7 @@ slug: password-visibility-toggle
 title: Show/hide password toggle
 owner: engineering
 collaborators: []
-status: building
+status: review
 priority: P2
 created: 2026-12-04
 target: null
@@ -20,13 +20,13 @@ Password fields only show dots, so people can't check what they typed. Every pas
 
 ## Acceptance criteria
 
-- [ ] Every password field has an eye button: login, register, and the two fields on `/reset-password` (PR #97, see [[features/auth-password-reset-ui]]).
+- [x] Every password field has an eye button: login, register, and the two fields on `/reset-password` (PR #97, see [[features/auth-password-reset-ui]]).
 - [ ] Fields start hidden. Each button toggles only its own field and keeps the typed value.
 - [ ] The button never submits the form and works by keyboard.
 - [ ] The button is at least 44×44px and the field keeps its current height.
 - [ ] Screen readers hear "Show password" or "Hide password".
 - [ ] Password managers still work (`autoComplete` values unchanged).
-- [ ] Password errors are linked to their field (`aria-invalid`, `aria-describedby`).
+- [x] Password errors are linked to their field (`aria-invalid`, `aria-describedby`).
 
 ## Out of scope
 
@@ -152,3 +152,11 @@ No Visual subsection exists, so pairs come from the code.
 
 - Resolve N1 first.
 - `ResetPasswordForm` as it stands in PR #97 has no `aria-invalid` or `aria-describedby` on either field; add both with the swap, with a separate error id per field.
+
+## Layer 3: reset password
+
+- `PasswordInput` takes a `fieldName` so each button is named after its field: "Show new password" and "Show confirm new password" (resolves a11y N1).
+- `ResetPasswordForm` uses it for both fields, with `aria-invalid` and `aria-describedby` and one error id per field.
+- Screenshot: `docs/screenshots/password-visibility-toggle/reset-after.png` (1280px); the "before" is `docs/screenshots/auth-reset-password/after.png` from #97.
+- Browser check at 320, 375, 768 and 1280px: each eye toggles only its own field, buttons are 44×44px, fields stay 42px tall, no sideways scroll. axe flags only the navbar logo (`.-space-x-0.5`, colour contrast), which predates this change.
+- Not covered: no Playwright spec exists for this feature yet (see Open questions on the PR).

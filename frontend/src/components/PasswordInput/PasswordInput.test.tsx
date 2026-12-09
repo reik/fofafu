@@ -83,6 +83,14 @@ describe('PasswordInput', () => {
     expect(screen.getByLabelText('Confirm')).toHaveAttribute('type', 'password');
   });
 
+  it('should_name_the_button_after_the_field_when_a_field_name_is_given', async () => {
+    render(<PasswordInput aria-label="New" fieldName="new password" />);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show new password' }));
+
+    expect(screen.getByRole('button', { name: 'Hide new password' })).toBeInTheDocument();
+  });
+
   it('should_forward_the_ref_to_the_input', () => {
     const ref = createRef<HTMLInputElement>();
 

@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ResetPasswordPayload, updatePassword } from '@/api/auth';
+import { PasswordInput } from '@/components/PasswordInput';
 import { cn } from '@/utils/cn';
 
 const inputCls = 'w-full rounded bg-surface-card px-3 py-2 outline-none border border-ink-muted/20 focus:border-brand-primary';
@@ -12,8 +13,8 @@ const buttonCls = cn(
   'disabled:opacity-60 disabled:cursor-not-allowed',
 );
 const FIELDS = [
-  { name: 'password', label: 'New password' },
-  { name: 'confirmPassword', label: 'Confirm new password' },
+  { name: 'password', label: 'New password', fieldName: 'new password' },
+  { name: 'confirmPassword', label: 'Confirm new password', fieldName: 'confirm new password' },
 ] as const;
 
 export function ResetPasswordForm() {
@@ -36,11 +37,19 @@ export function ResetPasswordForm() {
 
   return (
     <form onSubmit={handleSubmit((data) => mutation.mutate(data))} className="space-y-4" noValidate>
-      {FIELDS.map(({ name, label }) => (
+      {FIELDS.map(({ name, label, fieldName }) => (
         <div key={name} className="space-y-1">
           <label htmlFor={`reset-${name}`} className="block text-sm font-medium">{label}</label>
-          <input id={`reset-${name}`} type="password" autoComplete="new-password" {...register(name)} className={inputCls} />
-          {errors[name] && <p className="text-feedback-error text-xs">{errors[name]?.message}</p>}
+          <PasswordInput
+            id={`reset-${name}`}
+            fieldName={fieldName}
+            autoComplete="new-password"
+            aria-invalid={Boolean(errors[name])}
+            aria-describedby={errors[name] ? `reset-${name}-error` : undefined}
+            {...register(name)}
+            className={inputCls}
+          />
+          {errors[name] && <p id={`reset-${name}-error`} className="text-feedback-error text-xs">{errors[name]?.message}</p>}
         </div>
       ))}
 
