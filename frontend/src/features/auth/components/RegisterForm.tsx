@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { AuthError, register as registerApi, RegisterPayload } from '@/api/auth';
+import { PasswordInput } from '@/components/PasswordInput';
 import { cn } from '@/utils/cn';
 
 interface Props {
@@ -41,7 +42,14 @@ export function RegisterForm({ onSuccess }: Props) {
         <input id="email" type="email" autoComplete="email" {...register('email')} className={inputCls} />
       </Field>
       <Field label="Password" htmlFor="password" error={errors.password?.message}>
-        <input id="password" type="password" autoComplete="new-password" {...register('password')} className={inputCls} />
+        <PasswordInput
+          id="password"
+          autoComplete="new-password"
+          aria-invalid={Boolean(errors.password)}
+          aria-describedby={errors.password ? 'password-error' : undefined}
+          {...register('password')}
+          className={inputCls}
+        />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="City" htmlFor="city" error={errors.city?.message}>
@@ -77,7 +85,7 @@ function Field({ label, htmlFor, error, children }: { label: string; htmlFor: st
     <div className="space-y-1">
       <label htmlFor={htmlFor} className="block text-sm font-medium">{label}</label>
       {children}
-      {error && <p className="text-feedback-error text-xs">{error}</p>}
+      {error && <p id={`${htmlFor}-error`} className="text-feedback-error text-xs">{error}</p>}
     </div>
   );
 }
