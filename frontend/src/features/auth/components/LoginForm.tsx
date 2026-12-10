@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { AuthError, login as loginApi, LoginPayload } from '@/api/auth';
 import { PasswordInput } from '@/components/PasswordInput';
 import { cn } from '@/utils/cn';
+import { fieldErrorProps } from './fieldErrorProps';
 
 export function LoginForm() {
   const navigate = useNavigate();
@@ -34,16 +35,22 @@ export function LoginForm() {
     >
       <div className="space-y-1">
         <label htmlFor="login-email" className="block text-sm font-medium">Email</label>
-        <input id="login-email" type="email" autoComplete="email" {...register('email')} className={inputCls} />
-        {errors.email && <p className="text-feedback-error text-xs">{errors.email.message}</p>}
+        <input
+          id="login-email"
+          type="email"
+          autoComplete="email"
+          {...fieldErrorProps('login-email-error', errors.email?.message)}
+          {...register('email')}
+          className={inputCls}
+        />
+        {errors.email && <p id="login-email-error" className="text-feedback-error text-xs">{errors.email.message}</p>}
       </div>
       <div className="space-y-1">
         <label htmlFor="login-password" className="block text-sm font-medium">Password</label>
         <PasswordInput
           id="login-password"
           autoComplete="current-password"
-          aria-invalid={Boolean(errors.password)}
-          aria-describedby={errors.password ? 'login-password-error' : undefined}
+          {...fieldErrorProps('login-password-error', errors.password?.message)}
           {...register('password')}
           className={inputCls}
         />

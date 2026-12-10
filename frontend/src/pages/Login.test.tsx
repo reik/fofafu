@@ -29,6 +29,22 @@ describe('LoginPage', () => {
     expect(screen.queryAllByRole('navigation')).toHaveLength(0);
   });
 
+  it('should_set_its_own_document_title', () => {
+    useAuthStore.getState().clear();
+
+    renderWithProviders(<LoginPage />, { route: '/login' });
+
+    expect(document.title).toBe('Sign in – fofafu');
+  });
+
+  it('should_use_an_accessible_link_colour_for_create_an_account', () => {
+    useAuthStore.getState().clear();
+
+    renderWithProviders(<LoginPage />, { route: '/login' });
+
+    expect(screen.getByRole('link', { name: /create an account/i })).toHaveClass('text-brand-primary-pressed');
+  });
+
   it('renders the login form and no Navbar when unauthenticated', () => {
     useAuthStore.getState().clear();
 
