@@ -3,7 +3,7 @@ slug: password-visibility-toggle
 title: Show/hide password toggle
 owner: engineering
 collaborators: []
-status: building
+status: review
 priority: P2
 created: 2026-12-04
 target: null
@@ -20,13 +20,13 @@ Password fields only show dots, so people can't check what they typed. Every pas
 
 ## Acceptance criteria
 
-- [ ] Every password field has an eye button: login, register, and the two fields on `/reset-password` (PR #97, see [[features/auth-password-reset-ui]]).
-- [x] Fields start hidden. Each button toggles only its own field and keeps the typed value. (login, register)
-- [x] The button never submits the form and works by keyboard. (login, register)
-- [x] The button is at least 44×44px and the field keeps its current height. (login, register)
-- [x] Screen readers hear "Show password" or "Hide password". (login, register)
-- [x] Password managers still work (`autoComplete` values unchanged). (login, register; not tried with a real one)
-- [ ] Password errors are linked to their field (`aria-invalid`, `aria-describedby`).
+- [x] Every password field has an eye button: login, register, and the two fields on `/reset-password` (PR #97, see [[features/auth-password-reset-ui]]).
+- [x] Fields start hidden. Each button toggles only its own field and keeps the typed value.
+- [x] The button never submits the form and works by keyboard.
+- [x] The button is at least 44×44px and the field keeps its current height.
+- [x] Screen readers hear "Show password" or "Hide password" (the reset page's two buttons say "Show new password" and "Show confirm new password").
+- [x] Password managers still work (`autoComplete` values unchanged; not tried with a real one).
+- [x] Password errors are linked to their field (`aria-invalid`, `aria-describedby`).
 
 ## Out of scope
 
@@ -51,8 +51,8 @@ Password fields only show dots, so people can't check what they typed. Every pas
 - Existing tests use `getByLabelText(/password/i)`, which would also match the button; they need a narrower query.
 - Delivery, to stay under 16 files per PR:
   1. `PasswordInput`, eye icons, this note and the mock. Merged as #98.
-  2. Wire login and register: this PR. Before/after screenshots are `docs/screenshots/password-visibility-toggle/{before,after}.png` (login, 1280px).
-  3. Wire the two `/reset-password` fields (#97 has merged). First give each button its own name (a11y N1), and link each field's error.
+  2. Wire login and register. Merged as #99. Before/after screenshots are `docs/screenshots/password-visibility-toggle/{before,after}.png` (login, 1280px).
+  3. Wire the two `/reset-password` fields, each button named after its field (a11y N1) and each error linked to its field. PR #100.
 
 Mock: [password-visibility-toggle.html](../mocks/password-visibility-toggle.html)
 
@@ -152,3 +152,11 @@ No Visual subsection exists, so pairs come from the code.
 
 - Resolve N1 first.
 - `ResetPasswordForm` as it stands in PR #97 has no `aria-invalid` or `aria-describedby` on either field; add both with the swap, with a separate error id per field.
+
+## Layer 3: reset password
+
+- `PasswordInput` takes a `fieldName` so each button is named after its field: "Show new password" and "Show confirm new password" (resolves a11y N1).
+- `ResetPasswordForm` uses it for both fields, with `aria-invalid` and `aria-describedby` and one error id per field.
+- Screenshot: `docs/screenshots/password-visibility-toggle/reset-after.png` (1280px); the "before" is `docs/screenshots/auth-reset-password/after.png` from #97.
+- Browser check at 320, 375, 768 and 1280px: each eye toggles only its own field, buttons are 44×44px, fields stay 42px tall, no sideways scroll. axe flags only the navbar logo (`.-space-x-0.5`, colour contrast), which predates this change.
+- Not covered: no Playwright spec exists for this feature yet (see Open questions on the PR).

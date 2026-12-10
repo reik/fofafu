@@ -21,6 +21,38 @@ async function submit(password: string, confirmation = password) {
 }
 
 describe('ResetPasswordForm', () => {
+  it('should_give_each_password_field_its_own_show_button', () => {
+    renderWithProviders(<ResetPasswordForm />);
+    expect(screen.getByRole('button', { name: 'Show new password' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show confirm new password' })).toBeInTheDocument();
+  });
+
+  it('should_reveal_only_the_field_whose_button_was_pressed', async () => {
+    renderWithProviders(<ResetPasswordForm />);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show new password' }));
+
+    expect(screen.getByLabelText('Confirm new password')).toHaveAttribute('type', 'password');
+  });
+
+  it('should_link_each_error_to_its_own_field', async () => {
+    renderWithProviders(<ResetPasswordForm />);
+    await submit('long-enough-1', 'long-enough-2');
+
+    await screen.findByText(/passwords don.t match/i);
+
+    expect(screen.getByLabelText('Confirm new password')).toHaveAccessibleDescription(/passwords don.t match/i);
+  });
+
+  it('should_mark_only_the_invalid_field_as_invalid', async () => {
+    renderWithProviders(<ResetPasswordForm />);
+    await submit('long-enough-1', 'long-enough-2');
+
+    await screen.findByText(/passwords don.t match/i);
+
+    expect(screen.getByLabelText('New password')).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('should_show_a_field_error_when_the_password_is_too_short', async () => {
     renderWithProviders(<ResetPasswordForm />);
     await submit('short');
