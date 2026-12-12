@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import { AuthError, register as registerApi, RegisterPayload } from '@/api/auth';
 import { PasswordInput } from '@/components/PasswordInput';
 import { cn } from '@/utils/cn';
+import { fieldErrorProps } from './fieldErrorProps';
 
 interface Props {
   onSuccess: (email: string) => void;
@@ -36,27 +37,26 @@ export function RegisterForm({ onSuccess }: Props) {
       noValidate
     >
       <Field label="Your name" htmlFor="name" error={errors.name?.message}>
-        <input id="name" autoComplete="name" {...register('name')} className={inputCls} />
+        <input id="name" autoComplete="name" {...fieldErrorProps('name-error', errors.name?.message)} {...register('name')} className={inputCls} />
       </Field>
       <Field label="Email" htmlFor="email" error={errors.email?.message}>
-        <input id="email" type="email" autoComplete="email" {...register('email')} className={inputCls} />
+        <input id="email" type="email" autoComplete="email" {...fieldErrorProps('email-error', errors.email?.message)} {...register('email')} className={inputCls} />
       </Field>
       <Field label="Password" htmlFor="password" error={errors.password?.message}>
         <PasswordInput
           id="password"
           autoComplete="new-password"
-          aria-invalid={Boolean(errors.password)}
-          aria-describedby={errors.password ? 'password-error' : undefined}
+          {...fieldErrorProps('password-error', errors.password?.message)}
           {...register('password')}
           className={inputCls}
         />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="City" htmlFor="city" error={errors.city?.message}>
-          <input id="city" autoComplete="address-level2" {...register('city')} className={inputCls} />
+          <input id="city" autoComplete="address-level2" {...fieldErrorProps('city-error', errors.city?.message)} {...register('city')} className={inputCls} />
         </Field>
         <Field label="State" htmlFor="state" error={errors.state?.message}>
-          <input id="state" autoComplete="address-level1" {...register('state')} className={inputCls} />
+          <input id="state" autoComplete="address-level1" {...fieldErrorProps('state-error', errors.state?.message)} {...register('state')} className={inputCls} />
         </Field>
       </div>
 
