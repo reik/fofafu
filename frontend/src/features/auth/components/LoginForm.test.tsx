@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/tests/render';
 import { server, handlers } from '@/tests/msw-server';
@@ -7,6 +7,16 @@ import { useAuthStore } from '@/stores/auth';
 import { LoginForm } from './LoginForm';
 
 describe('LoginForm', () => {
+  it('should_link_the_email_error_to_the_field', async () => {
+    renderWithProviders(<LoginForm />);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /sign in/i }));
+
+    const email = screen.getByLabelText('Email');
+    await waitFor(() => expect(email).toHaveAttribute('aria-invalid', 'true'));
+    expect(email).toHaveAccessibleDescription(/.+/);
+  });
+
   it('should_offer_to_show_the_password', () => {
     renderWithProviders(<LoginForm />);
     expect(screen.getByRole('button', { name: 'Show password' })).toBeInTheDocument();

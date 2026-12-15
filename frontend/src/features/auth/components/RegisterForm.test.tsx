@@ -1,11 +1,32 @@
 import { describe, it, expect } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '@/tests/render';
 import { server, handlers } from '@/tests/msw-server';
 import { RegisterForm } from './RegisterForm';
 
 describe('RegisterForm', () => {
+  it.each(['Your name', 'Email', 'City', 'State'])('should_link_the_%s_error_to_the_field', async (label) => {
+    renderWithProviders(<RegisterForm onSuccess={() => {}} />);
+
+    await userEvent.setup().click(screen.getByRole('button', { name: /create my account/i }));
+
+    const field = screen.getByLabelText(label, { exact: true });
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'));
+    expect(field).toHaveAccessibleDescription(/.+/);
+  });
+
+  it('should_not_mark_a_valid_field_as_invalid', async () => {
+    renderWithProviders(<RegisterForm onSuccess={() => {}} />);
+    const user = userEvent.setup();
+    await user.type(screen.getByLabelText('Your name'), 'Jane Garcia');
+
+    await user.click(screen.getByRole('button', { name: /create my account/i }));
+
+    await screen.findByText('Use at least 8 characters.');
+    expect(screen.getByLabelText('Your name')).not.toHaveAttribute('aria-invalid', 'true');
+  });
+
   it('should_offer_to_show_the_password', () => {
     renderWithProviders(<RegisterForm onSuccess={() => {}} />);
     expect(screen.getByRole('button', { name: 'Show password' })).toBeInTheDocument();
