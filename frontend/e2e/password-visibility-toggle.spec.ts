@@ -13,10 +13,10 @@ import { loginAs } from './utils/login';
  * only needs a signed-in session, which loginAs provides with or without a
  * real Supabase project.
  *
- * axe-core runs on the form of each page, in each state. The pages around the
- * forms have known failures that predate this feature (link contrast, navbar
- * logo contrast) and are tracked in features/auth-pages-a11y-fixes.md; scoping
- * to the form keeps this spec about the toggle without hiding anything new.
+ * axe-core runs on the form of each page, in each state. Whole-page axe for
+ * /login and /register lives in auth-pages-a11y-fixes.spec.ts; /reset-password
+ * also shows the navbar, whose logo has a contrast failure that predates this
+ * feature, so scoping to the form keeps this spec about the toggle.
  */
 
 const axeSource = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
