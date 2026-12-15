@@ -83,6 +83,23 @@ Mock: [password-visibility-toggle.html](../mocks/password-visibility-toggle.html
 - [x] Password managers still work — `autoComplete` values unchanged; not tried with a real password manager.
 - [x] Errors linked to their field — done on login and register; reset fields still pending.
 
+### E2E coverage
+
+Spec: `frontend/e2e/password-visibility-toggle.spec.ts` (10 scenarios, no seeded data needed). axe-core runs on the form in each state; the pages around the forms have older failures tracked in [[features/auth-pages-a11y-fixes]].
+
+- login: shows and hides the password and keeps what was typed
+- login: toggling does not submit the form
+- login: works from the keyboard, and the button is at least 44×44px
+- login: the empty-password error is linked to the field
+- register: shows and hides the password and keeps what was typed
+- register: the short-password error is linked to the field
+- reset password: each of the two fields toggles on its own
+- reset password: the two buttons have different names and are at least 44×44px
+- reset password: shows and hides the confirmation field
+- reset password: the mismatch error is linked to the confirmation field only
+
+Checked that the spec can fail: with the toggle's `type` and the login error link deliberately broken, 6 of the 10 scenarios failed; the other 4 do not depend on those two things. Source restored afterwards.
+
 ## Design — Spec
 
 ### Accessibility
