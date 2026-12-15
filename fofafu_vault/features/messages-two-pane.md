@@ -922,3 +922,9 @@ Checked against commits `d0fa07f` and `e7938ab` (frontend), the 10:51 dispatcher
 
 ### Growth
 *(filled by growth-analyst)*
+
+## Delivery
+
+- 2026-12-15: #93 (backend) and #94 (bubble, composer, rail cards) had merged, but the page layer (PR B) was never opened although the status read `review`. Ported to current `master` on `feat/messages-two-pane-page`.
+- Verified on that branch: vitest 545/545, typecheck and build clean, `messages-pages.spec.ts` 12/12.
+- Not green: feed, skeleton, community rail, composer and profile specs fail the same way on `master` (most have no network mocks and expect seeded Supabase data). `community-search` checkbox specs are flaky on `master` too. `header-nav-redesign`, `moderation-report-block` and `playdates` were not run (they need real Supabase credentials).
