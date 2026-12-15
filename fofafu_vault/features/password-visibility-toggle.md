@@ -3,7 +3,7 @@ slug: password-visibility-toggle
 title: Show/hide password toggle
 owner: engineering
 collaborators: []
-status: review
+status: shipped
 priority: P2
 created: 2026-12-04
 target: null
