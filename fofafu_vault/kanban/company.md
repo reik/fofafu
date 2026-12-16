@@ -5,7 +5,6 @@ team: company
 
 > Navigation: [[kanban/engineering]] · [[kanban/design]] · [[kanban/marketing]] · [[README]] · [[protocols/dispatch]]
 ## Backlog
-- [ ] [[features/auth-pages-a11y-fixes]] — WCAG 2.2 AA failures on /login and /register that predate [[features/password-visibility-toggle]]: link contrast, unlinked field errors, unannounced sign-up success, page titles, input borders
 - [ ] [[features/navbar-component-extraction]] — fast-follow from [[features/header-nav-redesign]]'s code review: extract NavTrackItem/AccountChip out of the 238-line Navbar() per ui-designer's already-named component anatomy
 - [ ] [[features/auth-user-name-semantics]] — product decision needed: AuthUser.name is a household name, not a person's name, made newly visible by [[features/header-nav-redesign]]
 - [ ] [[features/staging-environment]] — dedicated staging Supabase project + separate Vercel deployment, isolated from production
@@ -16,6 +15,7 @@ team: company
 - [ ] [[features/mobile-expo-bootstrap]] — Phase 4 mobile
 
 ## In Progress
+- [ ] [[features/auth-pages-a11y-fixes]] — B1, B3, B4, B5 shipped in #104 (link contrast, linked field errors, sign-up focus, page titles); B2 input borders still open pending a scope decision and an approved mock
 - [ ] [[features/migrate-render-to-vercel-supabase]] — eng-infra-4 (frontend supabase-js auth swap) + eng-infra-5 (frontend Edge Function wiring for announcements/family/community/search) both closed to Review; frontend 132/132 tests green, tsc/build clean. Same-day correction: an earlier attempt to delete the old Express auth endpoints was a production regression (would have broken messages/playdates/uploads/coach auth entirely), caught before merge — reverted, and auth.middleware.ts now accepts a Supabase session token as a fallback alongside the legacy JWT. Backend 147/147 tests pass, tsc clean. Phase 5 parent (eng-infra-1) remains building — eng-infra-3/6/7/8 still outstanding
 
 ## Review
