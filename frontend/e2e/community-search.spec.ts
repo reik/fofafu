@@ -254,7 +254,7 @@ test.describe('community search', () => {
     await page.getByRole('link', { name: 'The Chen family' }).click();
 
     await expect(page).toHaveURL(`/family/${CHEN.id}`);
-    await expect(page.getByRole('heading', { level: 1, name: 'The Chen family' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: CHEN.name, exact: true })).toBeVisible();
   });
 
   test("Near me narrows the list to the viewer's city and state", async ({ page }) => {
