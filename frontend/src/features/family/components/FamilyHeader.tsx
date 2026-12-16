@@ -1,6 +1,6 @@
-import type { FamilyDTO } from '@/api/family';
-import { Avatar } from '@/components/Avatar';
-import { EditIcon } from '@/components/icons';
+import type { FamilyDTO } from "@/api/family";
+import { Avatar } from "@/components/Avatar";
+import { EditIcon } from "@/components/icons";
 
 interface Props {
   family: FamilyDTO;
@@ -15,7 +15,7 @@ export function FamilyHeader({ family, onEdit }: Props) {
           <Avatar avatarUrl={family.avatarUrl} name={family.name} size="lg" />
           <div>
             <h1 className="text-3xl font-semibold tracking-tight">
-              {family.isOwner ? 'Your family page' : `The ${family.name} family`}
+              {family.isOwner ? "Your family page" : `${family.name}`}
             </h1>
             {family.isOwner && (
               <p className="text-ink-muted mt-1 text-sm">{family.name}</p>
@@ -35,9 +35,13 @@ export function FamilyHeader({ family, onEdit }: Props) {
       </div>
 
       <div className="rounded-lg bg-surface-card p-5 shadow-lift">
-        {family.bio
-          ? <p className="whitespace-pre-line text-ink-lead">{family.bio}</p>
-          : <p className="text-ink-muted italic">Tell us about your family — what brought you to fostering?</p>}
+        {family.bio ? (
+          <p className="whitespace-pre-line text-ink-lead">{family.bio}</p>
+        ) : (
+          <p className="text-ink-muted italic">
+            Tell us about your family — what brought you to fostering?
+          </p>
+        )}
       </div>
 
       {family.isOwner && family.kidCount !== null && (
@@ -45,7 +49,9 @@ export function FamilyHeader({ family, onEdit }: Props) {
           aria-label={`${family.kidCount} children in placement`}
           className="inline-flex items-center gap-2 rounded-full bg-surface-card px-3 py-1 text-sm shadow-lift"
         >
-          <span className="font-mono text-xs uppercase tracking-wide text-ink-muted">kids in placement</span>
+          <span className="font-mono text-xs uppercase tracking-wide text-ink-muted">
+            kids in placement
+          </span>
           <span className="font-semibold">{family.kidCount}</span>
         </span>
       )}
