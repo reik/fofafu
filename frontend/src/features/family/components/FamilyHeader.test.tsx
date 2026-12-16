@@ -15,7 +15,7 @@ describe('FamilyHeader', () => {
   it('hides the kid-count chip for non-owners (privacy)', () => {
     renderWithProviders(<FamilyHeader family={{ ...otherFamily, kidCount: null }} />);
     expect(screen.queryByText(/kids in placement/i)).not.toBeInTheDocument();
-    expect(screen.getByText(/the lee family/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Lee' })).toBeInTheDocument();
   });
 
   it('renders the bio placeholder when empty', () => {

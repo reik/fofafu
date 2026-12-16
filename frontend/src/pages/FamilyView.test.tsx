@@ -70,7 +70,7 @@ describe('FamilyView — Recent posts integration', () => {
     renderRoute();
 
     // Header
-    expect(await screen.findByText(/the lee family/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Lee' })).toBeInTheDocument();
     // Message CTA (visible because the viewer is not the owner)
     const messageCta = screen.getByRole('link', { name: /message this family/i });
     expect(messageCta).toHaveAttribute('href', `/messages/${VIEWED_OWNER_ID}`);
